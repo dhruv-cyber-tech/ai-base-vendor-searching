@@ -1,6 +1,20 @@
 (() => {
     "use strict";
 
+    // Configured in frontend/jsfiles/config.js (empty string = same-origin local FastAPI)
+    const API_BASE_URL = (
+        (window.OCCASIA_CONFIG && window.OCCASIA_CONFIG.API_BASE_URL) || ""
+    )
+        .trim()
+        .replace(/\/+$/, "");
+
+    function buildBackendUrl(path) {
+        if (!path) return "";
+        if (/^https?:\/\//i.test(path)) return path;
+        const normalized = path.startsWith("/") ? path : `/${path}`;
+        return `${API_BASE_URL}${normalized}`;
+    }
+
     const ALLOWED_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp"];
     const ALLOWED_MIME_TYPES = new Set([
         "image/png",
@@ -64,6 +78,8 @@
     const loadingSkeletons = document.getElementById("loading-skeletons");
     const resultsGrid = document.getElementById("results-grid");
     const emptyState = document.getElementById("empty-state");
+    const emptyStateTitle = document.getElementById("empty-state-title");
+    const emptyStateDesc = document.getElementById("empty-state-desc");
     const emptyTryExampleBtn = document.getElementById("empty-try-example-btn");
     const emptyShowAllBtn = document.getElementById("empty-show-all-btn");
     const offlineState = document.getElementById("offline-state");
@@ -146,7 +162,7 @@
         categories.forEach((cat) => {
             const badge = document.querySelector(`[data-count-slug="${cat.slug}"]`);
             if (badge && typeof cat.item_count === "number") {
-                badge.textContent = `${cat.item_count} Indexed Sample${cat.item_count === 1 ? "" : "s"}`;
+                badge.textContent = `${cat.item_count} Portfolio${cat.item_count === 1 ? "" : "s"}`;
             }
         });
     }
@@ -283,18 +299,15 @@
         const card = document.createElement("article");
         card.className = "portfolio-card";
 
-        const titleText = item.vendor_name || item.portfolio_title || item.display_title;
+        const titleText = item.vendor_name || item.portfolio_title || item.display_title || "Onboarded Vendor";
         const categoryText = item.category || "Event Portfolio";
-        const isSample = item.is_sample !== false;
-        const locationText = item.location
-            ? item.location
-            : "Demo Dataset · Location not listed";
+        const locationText = item.location || "Location not specified";
 
         const media = document.createElement("div");
         media.className = "card-media";
 
         const img = document.createElement("img");
-        img.src = item.image_url;
+        img.src = buildBackendUrl(item.image_url);
         img.alt = `${titleText} — ${categoryText}`;
         img.loading = "lazy";
         media.appendChild(img);
@@ -317,8 +330,8 @@
         catPill.textContent = categoryText;
 
         const sourceBadge = document.createElement("span");
-        sourceBadge.className = isSample ? "source-badge source-sample" : "source-badge source-verified";
-        sourceBadge.textContent = isSample ? "Sample Portfolio" : "Onboarded Vendor";
+        sourceBadge.className = "source-badge source-verified";
+        sourceBadge.textContent = "Onboarded Vendor";
 
         topMeta.append(catPill, sourceBadge);
 
@@ -387,12 +400,21 @@
         return card;
     }
 
+    function showEmptyState({ title, description, showAllButton = false }) {
+        resultsGrid.innerHTML = "";
+        resultsGrid.classList.add("hidden");
+        emptyStateTitle.textContent = title;
+        emptyStateDesc.textContent = description;
+        emptyTryExampleBtn.classList.add("hidden");
+        emptyShowAllBtn.classList.toggle("hidden", !showAllButton);
+        emptyState.classList.remove("hidden");
+    }
+
     function renderCatalogView() {
         hideAlert();
         state.hasActiveSearch = false;
         emptyState.classList.add("hidden");
         offlineState.classList.add("hidden");
-        resultsGrid.classList.remove("hidden");
         showAllBtn.classList.add("hidden");
         updateModeIndicators();
 
@@ -400,19 +422,38 @@
             ? state.catalogItems
             : state.catalogItems.filter((item) => item.category_slug === state.activeCategoryFilter);
 
-        resultsEyebrow.textContent = "Indexed Portfolio";
+        resultsEyebrow.textContent = "Vendor Directory";
         resultsHeading.textContent = "Curated Style Showcase";
-        resultsSubtext.textContent = filtered.length
-            ? `Showing ${filtered.length} of ${state.catalogItems.length} indexed sample portfolios in the FAISS database. Run a search above to rank by visual & semantic similarity.`
-            : "No indexed sample portfolios found for this category.";
 
-        resultsGrid.innerHTML = "";
-        if (!filtered.length) {
-            resultsGrid.classList.add("hidden");
-            emptyState.classList.remove("hidden");
+        if (!state.catalogItems.length) {
+            resultsSubtext.textContent =
+                "Verified vendor portfolios will appear here as event professionals join Occasia.";
+            showEmptyState({
+                title: "Curated Collection Coming Soon",
+                description:
+                    "Occasia is preparing its curated vendor collection. Genuine portfolios will appear here as vendors join our platform.",
+                showAllButton: false,
+            });
             return;
         }
 
+        if (!filtered.length) {
+            resultsSubtext.textContent =
+                `Showing 0 of ${state.catalogItems.length} onboarded vendor portfolio${state.catalogItems.length === 1 ? "" : "s"} for this category.`;
+            showEmptyState({
+                title: "No Vendors in This Category Yet",
+                description:
+                    "No onboarded vendors have published portfolios in this category yet. Explore another discipline or view all available portfolios.",
+                showAllButton: true,
+            });
+            return;
+        }
+
+        resultsGrid.classList.remove("hidden");
+        resultsSubtext.textContent =
+            `Showing ${filtered.length} of ${state.catalogItems.length} onboarded vendor portfolio${state.catalogItems.length === 1 ? "" : "s"}. Run a search above to rank by visual & semantic similarity.`;
+
+        resultsGrid.innerHTML = "";
         filtered.forEach((item) => {
             resultsGrid.appendChild(createPortfolioCard(item, false, null));
         });
@@ -421,28 +462,51 @@
     function renderSearchResults(data) {
         const results = Array.isArray(data.results) ? data.results : [];
         const mode = data.query_mode || "text";
+        const totalIndexed = data.total_indexed ?? state.catalogItems.length;
+        const threshold = data.threshold ?? 0.20;
         state.hasActiveSearch = true;
         state.lastQueryMode = mode;
 
-        showAllBtn.classList.remove("hidden");
         offlineState.classList.add("hidden");
         updateModeIndicators();
 
         if (!results.length) {
-            resultsGrid.innerHTML = "";
-            resultsGrid.classList.add("hidden");
-            emptyState.classList.remove("hidden");
+            if (totalIndexed === 0) {
+                showAllBtn.classList.add("hidden");
+                resultsEyebrow.textContent = formatModeLabel(mode);
+                resultsHeading.textContent = "Curated Collection Coming Soon";
+                resultsSubtext.textContent =
+                    "No vendor portfolios are currently published in the discovery index.";
+                showEmptyState({
+                    title: "No Vendor Portfolios Available Yet",
+                    description:
+                        "Occasia is preparing its curated vendor collection. Genuine portfolios will appear here as vendors join our platform.",
+                    showAllButton: false,
+                });
+                return;
+            }
+
+            showAllBtn.classList.remove("hidden");
             resultsEyebrow.textContent = formatModeLabel(mode);
             resultsHeading.textContent = "No Close Matches Above Threshold";
-            resultsSubtext.textContent = `Searched ${data.total_indexed ?? state.catalogItems.length} indexed portfolio items (minimum CLIP similarity: ${data.threshold ?? 0.20}).`;
+            resultsSubtext.textContent =
+                `Searched ${totalIndexed} onboarded vendor portfolio${totalIndexed === 1 ? "" : "s"} (minimum CLIP similarity: ${threshold}).`;
+            showEmptyState({
+                title: "No Close Matches Found",
+                description:
+                    `None of the ${totalIndexed} onboarded vendor portfolio image(s) crossed the minimum CLIP similarity threshold (${threshold}). Try describing colors, lighting, or event themes, or view all portfolios.`,
+                showAllButton: true,
+            });
             return;
         }
 
+        showAllBtn.classList.remove("hidden");
         emptyState.classList.add("hidden");
         resultsGrid.classList.remove("hidden");
         resultsEyebrow.textContent = `${formatModeLabel(mode)} · ${results.length} Match${results.length === 1 ? "" : "es"}`;
         resultsHeading.textContent = "Matched Vendor Portfolios";
-        resultsSubtext.textContent = `Ranked by FAISS cosine similarity across ${data.total_indexed ?? results.length} indexed images (threshold > ${data.threshold ?? 0.20}).`;
+        resultsSubtext.textContent =
+            `Ranked by FAISS cosine similarity across ${totalIndexed} onboarded vendor image${totalIndexed === 1 ? "" : "s"} (threshold > ${threshold}).`;
 
         resultsGrid.innerHTML = "";
         results.forEach((item) => {
@@ -466,25 +530,23 @@
 
     function openDetailModal(item, isSearchResult, queryMode) {
         state.activeModalItem = item;
-        const isSample = item.is_sample !== false;
-        const titleText = item.vendor_name || item.portfolio_title || item.display_title;
+        const titleText = item.vendor_name || item.portfolio_title || item.display_title || "Onboarded Vendor";
 
-        setModalMainImage(item.image_url, titleText, item.filename);
+        const resolvedImageUrl = buildBackendUrl(item.image_url);
+        setModalMainImage(resolvedImageUrl, titleText, item.filename);
 
         modalBadge.textContent = isSearchResult && item.rank
             ? `Matched Portfolio · Rank #${item.rank}`
-            : "Indexed Portfolio";
-        modalSourceBadge.textContent = isSample ? "Sample Portfolio (Demo)" : "Onboarded Vendor";
-        modalSourceBadge.className = isSample
-            ? "source-badge source-sample"
-            : "source-badge source-verified";
+            : "Vendor Portfolio";
+        modalSourceBadge.textContent = "Onboarded Vendor";
+        modalSourceBadge.className = "source-badge source-verified";
 
         modalTitle.textContent = titleText;
         modalSummary.textContent =
-            item.style_summary || "Indexed sample photography stored in the Occasia FAISS vector database.";
+            item.style_summary || "Verified vendor portfolio stored in the Occasia discovery index.";
         modalCategory.textContent = item.category || "Event Portfolio";
-        modalVendor.textContent = item.vendor_name || "Demo Sample (Vendor pending onboarding)";
-        modalLocation.textContent = item.location || "Not listed (Demo Sample)";
+        modalVendor.textContent = item.vendor_name || "Onboarded Vendor";
+        modalLocation.textContent = item.location || "Not specified";
         modalIndex.textContent = `#${item.index}`;
 
         if (isSearchResult && typeof item.score === "number") {
@@ -507,23 +569,24 @@
         if (gallery.length > 1) {
             modalGalleryStrip.classList.remove("hidden");
             gallery.forEach((gItem) => {
+                const resolvedGalleryUrl = buildBackendUrl(gItem.image_url);
                 const thumbBtn = document.createElement("button");
                 thumbBtn.type = "button";
                 thumbBtn.className = "gallery-thumb-btn";
-                thumbBtn.setAttribute("data-gallery-url", gItem.image_url);
+                thumbBtn.setAttribute("data-gallery-url", resolvedGalleryUrl);
                 thumbBtn.title = gItem.portfolio_title;
 
                 const thumbImg = document.createElement("img");
-                thumbImg.src = gItem.image_url;
+                thumbImg.src = resolvedGalleryUrl;
                 thumbImg.alt = gItem.portfolio_title;
                 thumbBtn.appendChild(thumbImg);
 
-                if (gItem.image_url === item.image_url) {
+                if (resolvedGalleryUrl === resolvedImageUrl) {
                     thumbBtn.classList.add("is-active");
                 }
 
                 thumbBtn.addEventListener("click", () => {
-                    setModalMainImage(gItem.image_url, gItem.portfolio_title, gItem.filename);
+                    setModalMainImage(resolvedGalleryUrl, gItem.portfolio_title, gItem.filename);
                 });
                 modalGalleryStrip.appendChild(thumbBtn);
             });
@@ -531,22 +594,17 @@
             modalGalleryStrip.classList.add("hidden");
         }
 
-        // Prepare honest Enquiry / Style Brief drawer (collapsed initially)
+        // Prepare Enquiry / Style Brief drawer (collapsed initially)
         modalEnquiryDrawer.classList.add("hidden");
         copyBriefBtn.textContent = "Copy Style Brief";
-        if (isSample) {
-            modalEnquiryNote.textContent =
-                "Sample portfolio preview: direct vendor contact opens once a business is onboarded for this style. Copy your matched style brief below or register as a vendor.";
-        } else {
-            modalEnquiryNote.textContent =
-                "Onboarded vendor profile: copy your event style brief below when reaching out.";
-        }
+        modalEnquiryNote.textContent =
+            "Copy your event style brief below when reaching out about this vendor portfolio.";
 
         const scoreLine = isSearchResult && typeof item.score === "number"
             ? `\nCLIP Cosine Similarity: ${item.score.toFixed(4)}`
             : "";
         modalEnquiryBrief.value =
-            `Occasia Event Style Brief\nCategory: ${item.category || "Event Portfolio"}\nReference Style: ${titleText}\nDataset Image: ${item.filename}${scoreLine}`;
+            `Occasia Event Style Brief\nCategory: ${item.category || "Event Portfolio"}\nReference Style: ${titleText}\nPortfolio Ref: ${item.filename}${scoreLine}`;
 
         detailModal.classList.remove("hidden");
         document.body.style.overflow = "hidden";
@@ -568,8 +626,8 @@
 
         try {
             const [healthRes, catalogRes] = await Promise.all([
-                fetch("/api/health"),
-                fetch("/api/catalog"),
+                fetch(buildBackendUrl("/api/health")),
+                fetch(buildBackendUrl("/api/catalog")),
             ]);
 
             if (!healthRes.ok || !catalogRes.ok) {
@@ -582,9 +640,10 @@
             state.backendOnline = true;
             state.catalogItems = Array.isArray(catalogData.items) ? catalogData.items : [];
             updateCategoryCounts(catalogData.categories);
+            const indexedCount = healthData.indexed_images ?? state.catalogItems.length;
             setEngineStatus(
                 "online",
-                `CLIP Ready · ${healthData.indexed_images ?? state.catalogItems.length} Indexed Photos`
+                `CLIP Ready · ${indexedCount} Vendor Portfolio${indexedCount === 1 ? "" : "s"}`
             );
             renderCatalogView();
         } catch {
@@ -595,7 +654,7 @@
             emptyState.classList.add("hidden");
             offlineState.classList.remove("hidden");
             offlineStateDesc.textContent =
-                "Could not connect to the FastAPI CLIP & FAISS backend. Start the server (uvicorn main:app) and click Retry Connection.";
+                "Could not connect to the FastAPI CLIP & FAISS backend. Verify API_BASE_URL in jsfiles/config.js (or start uvicorn main:app locally) and click Retry Connection.";
         }
     }
 
@@ -635,7 +694,7 @@
         }
 
         try {
-            const response = await fetch("/api/search", {
+            const response = await fetch(buildBackendUrl("/api/search"), {
                 method: "POST",
                 body: formData,
             });
@@ -661,9 +720,10 @@
             }
 
             state.backendOnline = true;
+            const indexedCount = payload.total_indexed ?? state.catalogItems.length;
             setEngineStatus(
                 "online",
-                `CLIP Ready · ${payload.total_indexed ?? state.catalogItems.length} Indexed Photos`
+                `CLIP Ready · ${indexedCount} Vendor Portfolio${indexedCount === 1 ? "" : "s"}`
             );
             renderSearchResults(payload);
         } catch {
@@ -876,7 +936,7 @@
             closeDetailModal();
             showAlert(
                 "Upload error",
-                "Could not load that sample image for similarity search. Please try uploading an image directly."
+                "Could not load that portfolio image for similarity search. Please try uploading an image directly."
             );
         }
     });

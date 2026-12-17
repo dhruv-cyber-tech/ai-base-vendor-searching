@@ -380,6 +380,85 @@ textarea {
     border: 1px solid rgba(234, 226, 218, 0.8);
 }
 
+/* CSS Editorial Placeholders (Hero Collage) */
+
+.collage-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 20px 54px;
+    text-align: center;
+}
+
+.collage-placeholder-plum {
+    background:
+        radial-gradient(circle at top right, rgba(198, 163, 106, 0.24), transparent 55%),
+        linear-gradient(155deg, #35213F 0%, #24142C 100%);
+    color: var(--white);
+}
+
+.collage-placeholder-blush {
+    background:
+        radial-gradient(circle at top left, rgba(217, 166, 161, 0.35), transparent 60%),
+        linear-gradient(145deg, #FFFFFF 0%, #F3E5E2 100%);
+    color: var(--plum);
+}
+
+.collage-placeholder-gold {
+    background:
+        radial-gradient(circle at bottom right, rgba(198, 163, 106, 0.24), transparent 60%),
+        linear-gradient(145deg, #FAF7F2 0%, #EFE5D6 100%);
+    color: var(--plum);
+}
+
+.collage-placeholder-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    max-width: 240px;
+}
+
+.collage-placeholder-compact {
+    gap: 8px;
+}
+
+.collage-placeholder-kicker {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--gold);
+}
+
+.collage-placeholder-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 1.55rem;
+    font-weight: 600;
+    line-height: 1.18;
+    color: var(--white);
+}
+
+.collage-placeholder-sub {
+    margin: 0;
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: rgba(255, 255, 255, 0.78);
+}
+
+.collage-emblem-sm {
+    color: var(--gold);
+}
+
+.collage-placeholder-mini {
+    font-family: var(--font-serif);
+    font-size: 1.15rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--plum);
+}
+
 /* ── Shared Section Headings ─────────────────────────────────────────────── */
 
 .section-eyebrow {
@@ -970,12 +1049,6 @@ textarea {
     white-space: nowrap;
 }
 
-.source-sample {
-    color: var(--text-muted);
-    background: var(--ivory);
-    border: 1px solid var(--border-subtle);
-}
-
 .source-verified {
     color: #1f5137;
     background: #e6f4ec;
@@ -1196,15 +1269,78 @@ textarea {
     overflow: hidden;
 }
 
-.category-image-wrap img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transition: transform 0.5s ease;
+.category-visual-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 20px;
+    position: relative;
+    border-bottom: 1px solid var(--border-subtle);
 }
 
-.category-card:hover .category-image-wrap img {
-    transform: scale(1.04);
+.category-visual-ring {
+    width: 62px;
+    height: 62px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.88);
+    border: 1px solid rgba(198, 163, 106, 0.45);
+    color: var(--plum);
+    box-shadow: 0 8px 20px rgba(53, 33, 63, 0.08);
+    transition: transform var(--transition);
+}
+
+.category-card:hover .category-visual-ring {
+    transform: scale(1.06);
+}
+
+.category-visual-label {
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--plum);
+    opacity: 0.85;
+}
+
+.theme-floral {
+    background:
+        radial-gradient(circle at top right, rgba(217, 166, 161, 0.35), transparent 60%),
+        linear-gradient(135deg, #FAF7F2 0%, #F3E5E2 100%);
+}
+
+.theme-photo {
+    background:
+        radial-gradient(circle at bottom left, rgba(198, 163, 106, 0.25), transparent 60%),
+        linear-gradient(135deg, #F6F1EA 0%, #EAE2DA 100%);
+}
+
+.theme-beauty {
+    background:
+        radial-gradient(circle at top left, rgba(217, 166, 161, 0.32), transparent 60%),
+        linear-gradient(135deg, #FDF9F7 0%, #F3E5E2 100%);
+}
+
+.theme-venues {
+    background:
+        radial-gradient(circle at top right, rgba(198, 163, 106, 0.28), transparent 60%),
+        linear-gradient(135deg, #FAF7F2 0%, #EDE4D8 100%);
+}
+
+.theme-catering {
+    background:
+        radial-gradient(circle at bottom right, rgba(217, 166, 161, 0.26), transparent 60%),
+        linear-gradient(135deg, #FFFDF9 0%, #F2E8DC 100%);
+}
+
+.theme-music {
+    background:
+        radial-gradient(circle at top left, rgba(53, 33, 63, 0.08), transparent 60%),
+        linear-gradient(135deg, #FAF7F2 0%, #ECE4EE 100%);
 }
 
 .category-body {
