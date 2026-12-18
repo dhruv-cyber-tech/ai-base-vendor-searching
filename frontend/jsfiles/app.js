@@ -8,6 +8,10 @@
         .trim()
         .replace(/\/+$/, "");
 
+    const API_REQUEST_HEADERS = {
+        "ngrok-skip-browser-warning": "true",
+    };
+
     function buildBackendUrl(path) {
         if (!path) return "";
         if (/^https?:\/\//i.test(path)) return path;
@@ -626,8 +630,12 @@
 
         try {
             const [healthRes, catalogRes] = await Promise.all([
-                fetch(buildBackendUrl("/api/health")),
-                fetch(buildBackendUrl("/api/catalog")),
+                fetch(buildBackendUrl("/api/health"), {
+                    headers: API_REQUEST_HEADERS,
+                }),
+                fetch(buildBackendUrl("/api/catalog"), {
+                    headers: API_REQUEST_HEADERS,
+                }),
             ]);
 
             if (!healthRes.ok || !catalogRes.ok) {
@@ -696,6 +704,7 @@
         try {
             const response = await fetch(buildBackendUrl("/api/search"), {
                 method: "POST",
+                headers: API_REQUEST_HEADERS,
                 body: formData,
             });
 

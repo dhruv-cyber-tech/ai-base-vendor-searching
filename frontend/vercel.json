@@ -3,6 +3,10 @@
   "cleanUrls": true,
   "rewrites": [
     {
+      "source": "/api/:path*",
+      "destination": "https://vivacious-linseed-jumbo.ngrok-free.dev/api/:path*"
+    },
+    {
       "source": "/register",
       "destination": "/registration.html"
     }
