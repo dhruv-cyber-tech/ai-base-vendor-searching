@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Occasia — Vendor &amp; Client Portal</title>
+    <title>Occasia — Vendor Portal</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,7 +24,7 @@
             background: radial-gradient(circle at top right, #F3E5E2 0%, #FAF7F2 55%);
             color: #29252A;
             font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-            padding: 24px 16px;
+            padding: 28px 16px;
         }
 
         .top-back-link {
@@ -41,7 +41,7 @@
 
         .auth-container {
             width: 100%;
-            max-width: 520px;
+            max-width: 560px;
             background: #FFFFFF;
             border: 1px solid rgba(53, 33, 63, 0.12);
             border-radius: 24px;
@@ -70,7 +70,7 @@
 
         .tabs {
             display: flex;
-            margin-bottom: 26px;
+            margin-bottom: 22px;
             background: #FAF7F2;
             border-radius: 999px;
             padding: 4px;
@@ -96,12 +96,46 @@
             box-shadow: 0 6px 16px rgba(53, 33, 63, 0.2);
         }
 
-        .form-section {
+        .mode-bar {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 20px;
+            border-bottom: 1px solid #EAE2DA;
+            padding-bottom: 12px;
+        }
+
+        .mode-btn {
+            flex: 1;
+            padding: 9px 12px;
+            border-radius: 999px;
+            border: 1px solid rgba(53, 33, 63, 0.16);
+            background: #FAF7F2;
+            color: #35213F;
+            font-size: 0.86rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .mode-btn.active {
+            background: #F3E5E2;
+            border-color: #35213F;
+        }
+
+        .form-section,
+        .panel-block {
             display: none;
         }
 
-        .form-section.active {
+        .form-section.active,
+        .panel-block.active {
             display: block;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
         }
 
         .input-group {
@@ -116,6 +150,12 @@
             font-weight: 600;
         }
 
+        .optional-tag {
+            font-weight: 400;
+            color: #777078;
+            font-size: 0.78rem;
+        }
+
         .glass-input {
             width: 100%;
             padding: 11px 14px;
@@ -125,7 +165,13 @@
             font-size: 0.92rem;
             color: #29252A;
             outline: none;
+            font-family: inherit;
             transition: all 0.2s ease;
+        }
+
+        textarea.glass-input {
+            min-height: 82px;
+            resize: vertical;
         }
 
         .glass-input:focus {
@@ -148,24 +194,54 @@
             font-size: 0.96rem;
             font-weight: 600;
             cursor: pointer;
-            margin-top: 10px;
-            transition: background 0.2s ease, transform 0.15s ease;
+            margin-top: 8px;
+            transition: background 0.2s ease, transform 0.15s ease, opacity 0.2s ease;
         }
 
-        .submit-btn:hover {
+        .submit-btn:hover:not(:disabled) {
             background: #26162E;
             transform: translateY(-1px);
         }
 
+        .submit-btn:disabled {
+            opacity: 0.65;
+            cursor: not-allowed;
+        }
+
+        .secondary-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            padding: 12px 18px;
+            border-radius: 999px;
+            border: 1px solid rgba(53, 33, 63, 0.22);
+            background: #FAF7F2;
+            color: #35213F;
+            font-size: 0.92rem;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+            transition: background 0.2s ease, border-color 0.2s ease;
+        }
+
+        .secondary-btn:hover:not(:disabled) {
+            background: #F3E5E2;
+            border-color: #35213F;
+        }
+
         .toggle-link-container {
             text-align: center;
-            margin-top: 20px;
+            margin-top: 18px;
             font-size: 0.88rem;
             color: #777078;
         }
 
         .toggle-link {
+            background: none;
+            border: none;
             color: #35213F;
+            font: inherit;
             font-weight: 600;
             cursor: pointer;
             text-decoration: underline;
@@ -176,144 +252,332 @@
             padding: 12px 14px;
             border-radius: 12px;
             background: #F3E5E2;
-            border: 1px solid rgba(217, 166, 161, 0.7);
+            border: 1px solid rgba(217, 166, 161, 0.75);
             color: #35213F;
-            font-size: 0.85rem;
-            line-height: 1.45;
+            font-size: 0.86rem;
+            line-height: 1.5;
+        }
+
+        .portal-notice[data-tone="success"] {
+            background: #EDF6EF;
+            border-color: rgba(46, 125, 79, 0.35);
+            color: #1E4D31;
+        }
+
+        .portal-notice[data-tone="error"] {
+            background: #FBEAEA;
+            border-color: rgba(180, 52, 52, 0.35);
+            color: #7D1E1E;
         }
 
         .portal-notice[hidden] {
             display: none;
         }
+
+        .customer-card {
+            background: #FAF7F2;
+            border: 1px solid #EAE2DA;
+            border-radius: 18px;
+            padding: 22px 20px;
+            text-align: center;
+        }
+
+        .customer-card h3 {
+            font-family: "Cormorant Garamond", Georgia, serif;
+            font-size: 1.55rem;
+            color: #35213F;
+            margin-bottom: 10px;
+        }
+
+        .customer-card p {
+            color: #5C555E;
+            font-size: 0.92rem;
+            line-height: 1.55;
+            margin-bottom: 18px;
+        }
+
+        .dashboard-card {
+            display: none;
+        }
+
+        .dashboard-card.active {
+            display: block;
+        }
+
+        .dashboard-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid #EAE2DA;
+            margin-bottom: 18px;
+        }
+
+        .vendor-business-name {
+            font-family: "Cormorant Garamond", Georgia, serif;
+            font-size: 1.7rem;
+            font-weight: 700;
+            color: #35213F;
+            line-height: 1.15;
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 5px 12px;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+        }
+
+        .status-badge.status-pending {
+            background: #FDF4E3;
+            color: #8A5A00;
+            border: 1px solid rgba(198, 163, 106, 0.55);
+        }
+
+        .status-badge.status-approved {
+            background: #EDF6EF;
+            color: #1E4D31;
+            border: 1px solid rgba(46, 125, 79, 0.35);
+        }
+
+        .status-badge.status-rejected {
+            background: #FBEAEA;
+            color: #7D1E1E;
+            border: 1px solid rgba(180, 52, 52, 0.35);
+        }
+
+        .detail-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+
+        .detail-item {
+            background: #FAF7F2;
+            border: 1px solid #EAE2DA;
+            border-radius: 12px;
+            padding: 12px 14px;
+        }
+
+        .detail-label {
+            display: block;
+            font-size: 0.74rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: #777078;
+            margin-bottom: 4px;
+        }
+
+        .detail-value {
+            font-size: 0.94rem;
+            font-weight: 600;
+            color: #29252A;
+            word-break: break-word;
+        }
+
+        .approval-note {
+            padding: 14px 16px;
+            border-radius: 14px;
+            background: #F3E5E2;
+            border: 1px solid rgba(217, 166, 161, 0.7);
+            color: #35213F;
+            font-size: 0.88rem;
+            line-height: 1.5;
+            margin-bottom: 18px;
+        }
+
+        .dashboard-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        @media (max-width: 560px) {
+            .auth-container {
+                padding: 26px 20px;
+            }
+
+            .form-grid,
+            .detail-grid {
+                grid-template-columns: 1fr;
+            }
+        }
     </style>
 </head>
 <body>
 
-    <a href="/" class="top-back-link">← Back to Occasia Search</a>
+    <a href="/" class="top-back-link">&larr; Back to Occasia Search</a>
 
-    <div class="auth-container">
-        <div class="brand-eyebrow">Occasia Partner &amp; Client Access</div>
-        <h2 class="header-title" id="main-title">Create an Account</h2>
+    <main class="auth-container">
+        <div class="brand-eyebrow">Occasia Partner Portal</div>
+        <h1 class="header-title" id="main-title">Create a Vendor Account</h1>
 
-        <div class="tabs">
-            <button type="button" class="tab-btn active" id="tab-vendor" onclick="switchUserType('vendor')">Vendor</button>
-            <button type="button" class="tab-btn" id="tab-customer" onclick="switchUserType('customer')">Customer</button>
-        </div>
-
-        <div id="register-forms" class="form-section active">
-            <form id="form-vendor-reg" class="user-form active">
-                <div class="input-group">
-                    <label>Shop / Business Name</label>
-                    <input type="text" class="glass-input" required>
-                </div>
-                <div class="input-group">
-                    <label>Owner Name</label>
-                    <input type="text" class="glass-input" required>
-                </div>
-                <div class="input-group">
-                    <label>Primary Service Category</label>
-                    <select class="glass-input" required>
-                        <option value="" disabled selected>Select a category...</option>
-                        <option value="decorator">Wedding &amp; Event Decorator</option>
-                        <option value="photographer">Photographer</option>
-                        <option value="bridal-makeup">Bridal Makeup Artist</option>
-                        <option value="caterer">Caterer</option>
-                        <option value="venue">Venue / Banquet</option>
-                    </select>
-                </div>
-                <div class="input-group">
-                    <label>Business Email</label>
-                    <input type="email" class="glass-input" required>
-                </div>
-                <div class="input-group">
-                    <label>Phone Number (Office)</label>
-                    <input type="tel" class="glass-input" required>
-                </div>
-                <div class="input-group">
-                    <label>Office Address</label>
-                    <input type="text" class="glass-input" required>
-                </div>
-                <div class="input-group">
-                    <label>Service City</label>
-                    <input type="text" class="glass-input" required>
-                </div>
-                <div class="input-group">
-                    <label>Set Password</label>
-                    <input type="password" class="glass-input" required>
-                </div>
-                <div class="input-group">
-                    <label>Confirm Password</label>
-                    <input type="password" class="glass-input" required>
-                </div>
-                <button type="submit" class="submit-btn">Register as Vendor</button>
-            </form>
-
-            <form id="form-customer-reg" class="user-form" style="display: none;">
-                <div class="input-group">
-                    <label>Customer Name</label>
-                    <input type="text" class="glass-input" required>
-                </div>
-                <div class="input-group">
-                    <label>Customer Email</label>
-                    <input type="email" class="glass-input" required>
-                </div>
-                <div class="input-group">
-                    <label>Customer Phone No</label>
-                    <input type="tel" class="glass-input" required>
-                </div>
-                <div class="input-group">
-                    <label>City</label>
-                    <input type="text" class="glass-input" required>
-                </div>
-                <div class="input-group">
-                    <label>Set Password</label>
-                    <input type="password" class="glass-input" required>
-                </div>
-                <div class="input-group">
-                    <label>Confirm Password</label>
-                    <input type="password" class="glass-input" required>
-                </div>
-                <button type="submit" class="submit-btn">Register as Customer</button>
-            </form>
-
-            <div class="toggle-link-container">
-                Already registered? <span class="toggle-link" onclick="toggleAuthMode('login')">Login here</span>
+        <section id="auth-shell">
+            <div class="tabs" role="tablist" aria-label="Portal section">
+                <button type="button" class="tab-btn active" id="tab-vendor" role="tab" aria-selected="true" data-user-type="vendor">Vendor</button>
+                <button type="button" class="tab-btn" id="tab-customer" role="tab" aria-selected="false" data-user-type="customer">Customer</button>
             </div>
-        </div>
 
-        <div id="login-forms" class="form-section">
-            <form id="form-vendor-login" class="user-form active">
-                <div class="input-group">
-                    <label>Business Email</label>
-                    <input type="email" class="glass-input" required>
+            <div id="vendor-auth-panel" class="panel-block active">
+                <div class="mode-bar" aria-label="Vendor authentication mode">
+                    <button type="button" class="mode-btn active" id="mode-btn-register" data-auth-mode="register">Register Business</button>
+                    <button type="button" class="mode-btn" id="mode-btn-login" data-auth-mode="login">Vendor Sign In</button>
                 </div>
-                <div class="input-group">
-                    <label>Password</label>
-                    <input type="password" class="glass-input" required>
-                </div>
-                <button type="submit" class="submit-btn">Login as Vendor</button>
-            </form>
 
-            <form id="form-customer-login" class="user-form" style="display: none;">
-                <div class="input-group">
-                    <label>Customer Email</label>
-                    <input type="email" class="glass-input" required>
-                </div>
-                <div class="input-group">
-                    <label>Password</label>
-                    <input type="password" class="glass-input" required>
-                </div>
-                <button type="submit" class="submit-btn">Login as Customer</button>
-            </form>
+                <div id="register-forms" class="form-section active">
+                    <form id="form-vendor-reg" class="user-form" novalidate>
+                        <div class="input-group">
+                            <label for="reg-business-name">Shop / Business Name</label>
+                            <input id="reg-business-name" name="business_name" type="text" class="glass-input" minlength="2" maxlength="150" required autocomplete="organization" placeholder="e.g. Royal Mandap Studios">
+                        </div>
 
-            <div class="toggle-link-container">
-                Not registered? <span class="toggle-link" onclick="toggleAuthMode('register')">Create an account</span>
+                        <div class="form-grid">
+                            <div class="input-group">
+                                <label for="reg-owner-name">Owner Name <span class="optional-tag">(Optional)</span></label>
+                                <input id="reg-owner-name" name="owner_name" type="text" class="glass-input" maxlength="120" autocomplete="name" placeholder="Founder or lead contact">
+                            </div>
+                            <div class="input-group">
+                                <label for="reg-city">Service City</label>
+                                <input id="reg-city" name="city" type="text" class="glass-input" maxlength="100" required autocomplete="address-level2" placeholder="e.g. Udaipur">
+                            </div>
+                        </div>
+
+                        <div class="input-group">
+                            <label for="reg-category-slug">Primary Service Category</label>
+                            <select id="reg-category-slug" name="category_slug" class="glass-input" required>
+                                <option value="" disabled selected>Select a category...</option>
+                                <option value="wedding-decoration">Wedding Decoration</option>
+                                <option value="photography">Photography</option>
+                                <option value="bridal-makeup">Bridal Makeup</option>
+                                <option value="venues-estates">Venues &amp; Estates</option>
+                                <option value="catering">Catering</option>
+                                <option value="live-entertainment">Live Entertainment</option>
+                                <option value="event-decor">Event &amp; Party Decor</option>
+                            </select>
+                        </div>
+
+                        <div class="form-grid">
+                            <div class="input-group">
+                                <label for="reg-email">Business Email</label>
+                                <input id="reg-email" name="email" type="email" class="glass-input" maxlength="254" required autocomplete="email" placeholder="studio@example.com">
+                            </div>
+                            <div class="input-group">
+                                <label for="reg-contact-phone">Phone Number <span class="optional-tag">(Optional)</span></label>
+                                <input id="reg-contact-phone" name="contact_phone" type="tel" class="glass-input" maxlength="40" autocomplete="tel" placeholder="+91 98765 43210">
+                            </div>
+                        </div>
+
+                        <div class="form-grid">
+                            <div class="input-group">
+                                <label for="reg-office-address">Office Address <span class="optional-tag">(Optional)</span></label>
+                                <input id="reg-office-address" name="office_address" type="text" class="glass-input" maxlength="300" autocomplete="street-address" placeholder="Studio address">
+                            </div>
+                            <div class="input-group">
+                                <label for="reg-website">Website or Instagram <span class="optional-tag">(Optional)</span></label>
+                                <input id="reg-website" name="website_or_instagram" type="text" class="glass-input" maxlength="255" autocomplete="url" placeholder="https://instagram.com/...">
+                            </div>
+                        </div>
+
+                        <div class="input-group">
+                            <label for="reg-bio">Short Business Bio <span class="optional-tag">(Optional)</span></label>
+                            <textarea id="reg-bio" name="bio" class="glass-input" maxlength="1500" placeholder="Describe your wedding or event style and specialties."></textarea>
+                        </div>
+
+                        <div class="form-grid">
+                            <div class="input-group">
+                                <label for="reg-password">Set Password</label>
+                                <input id="reg-password" name="password" type="password" class="glass-input" minlength="8" maxlength="128" required autocomplete="new-password" placeholder="At least 8 characters">
+                            </div>
+                            <div class="input-group">
+                                <label for="reg-confirm-password">Confirm Password</label>
+                                <input id="reg-confirm-password" name="confirm_password" type="password" class="glass-input" minlength="8" maxlength="128" required autocomplete="new-password" placeholder="Re-enter password">
+                            </div>
+                        </div>
+
+                        <button type="submit" id="btn-vendor-register" class="submit-btn">Register as Vendor</button>
+                    </form>
+
+                    <div class="toggle-link-container">
+                        Already registered? <button type="button" class="toggle-link" data-auth-mode="login">Login here</button>
+                    </div>
+                </div>
+
+                <div id="login-forms" class="form-section">
+                    <form id="form-vendor-login" class="user-form" novalidate>
+                        <div class="input-group">
+                            <label for="login-email">Business Email</label>
+                            <input id="login-email" name="email" type="email" class="glass-input" maxlength="254" required autocomplete="email" placeholder="studio@example.com">
+                        </div>
+                        <div class="input-group">
+                            <label for="login-password">Password</label>
+                            <input id="login-password" name="password" type="password" class="glass-input" maxlength="128" required autocomplete="current-password" placeholder="Enter your password">
+                        </div>
+                        <button type="submit" id="btn-vendor-login" class="submit-btn">Sign In as Vendor</button>
+                    </form>
+
+                    <div class="toggle-link-container">
+                        Not registered yet? <button type="button" class="toggle-link" data-auth-mode="register">Create a vendor account</button>
+                    </div>
+                </div>
             </div>
-        </div>
 
-        <div class="portal-notice" id="portal-notice" hidden></div>
-    </div>
+            <div id="customer-coming-soon" class="panel-block">
+                <div class="customer-card">
+                    <h3>Customer Accounts Are Not Yet Available</h3>
+                    <p>
+                        You do not need an account to explore Occasia. Search curated vendors by description or inspiration photo directly on the discovery page.
+                    </p>
+                    <a href="/" class="secondary-btn">Explore Occasia Search &rarr;</a>
+                </div>
+            </div>
+        </section>
 
+        <section id="vendor-dashboard" class="dashboard-card" aria-live="polite" hidden>
+            <div class="dashboard-header">
+                <div>
+                    <span class="detail-label">Authenticated Vendor Profile</span>
+                    <h2 class="vendor-business-name" id="dash-business-name">—</h2>
+                </div>
+                <span class="status-badge status-pending" id="dash-approval-status">Pending</span>
+            </div>
+
+            <div class="detail-grid">
+                <div class="detail-item">
+                    <span class="detail-label">Service Category</span>
+                    <span class="detail-value" id="dash-category">—</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Service City</span>
+                    <span class="detail-value" id="dash-city">—</span>
+                </div>
+            </div>
+
+            <div class="approval-note" id="dash-approval-note">
+                Your profile is currently pending review. Public listing in Occasia search requires admin approval.
+            </div>
+
+            <div class="dashboard-actions">
+                <a href="/" class="secondary-btn">Open Occasia Discovery &rarr;</a>
+                <button type="button" id="vendor-logout-btn" class="submit-btn">Sign Out</button>
+            </div>
+        </section>
+
+        <div class="portal-notice" id="portal-notice" role="status" aria-live="polite" data-tone="info" hidden></div>
+    </main>
+
+    <script src="/jsfiles/config.js"></script>
     <script src="/jsfiles/registration.js"></script>
 </body>
 </html>
