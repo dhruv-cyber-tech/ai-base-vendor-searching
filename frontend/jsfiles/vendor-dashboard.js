@@ -2,15 +2,27 @@
     "use strict";
 
     const CSRF_COOKIE_NAME = "occasia_csrf_token";
-    const CANONICAL_CATEGORY_SLUGS = new Set([
-        "wedding-decoration",
-        "photography",
-        "bridal-makeup",
-        "venues-estates",
-        "catering",
-        "live-entertainment",
-        "event-decor",
+    const MAX_PORTFOLIO_FILE_BYTES = 4 * 1024 * 1024; // 4 MB limit
+    const DEFAULT_MAX_PORTFOLIO_IMAGES = 15;
+    const ALLOWED_IMAGE_MIME_TYPES = new Set([
+        "image/jpeg",
+        "image/jpg",
+        "image/png",
+        "image/webp",
     ]);
+    const ALLOWED_IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp"];
+    const CANONICAL_CATEGORY_OPTIONS = [
+        { slug: "wedding-decoration", name: "Wedding Decoration" },
+        { slug: "photography", name: "Photography" },
+        { slug: "bridal-makeup", name: "Bridal Makeup" },
+        { slug: "venues-estates", name: "Venues & Estates" },
+        { slug: "catering", name: "Catering" },
+        { slug: "live-entertainment", name: "Live Entertainment" },
+        { slug: "event-decor", name: "Event & Party Decor" },
+    ];
+    const CANONICAL_CATEGORY_SLUGS = new Set(
+        CANONICAL_CATEGORY_OPTIONS.map((c) => c.slug)
+    );
 
     const APPROVAL_LABELS = {
         pending: "Pending Approval",
@@ -58,6 +70,12 @@
         return "";
     }
 
+    function isFormDataBody(body) {
+        if (!body || typeof body !== "object") return false;
+        if (typeof FormData !== "undefined" && body instanceof FormData) return true;
+        return typeof body.append === "function" && body.constructor && body.constructor.name === "FormData";
+    }
+
     function buildRequestInit({
         method = "GET",
         body = null,
@@ -79,10 +97,107 @@
             headers,
         };
         if (body !== null && body !== undefined) {
-            headers["Content-Type"] = "application/json";
-            init.body = JSON.stringify(body);
+            if (isFormDataBody(body)) {
+                init.body = body;
+            } else {
+                headers["Content-Type"] = "application/json";
+                init.body = JSON.stringify(body);
+            }
         }
         return init;
+    }
+
+    function derivePortfolioTitle(filename) {
+        const stem = String(filename || "")
+            .replace(/\.[^/.]+$/, "")
+            .replace(/[_-]+/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+        if (stem.length >= 2) {
+            return stem.slice(0, 120);
+        }
+        return "Portfolio Photograph";
+    }
+
+    function formatFileSize(bytes) {
+        const num = Number(bytes) || 0;
+        if (num >= 1024 * 1024) {
+            return `${(num / (1024 * 1024)).toFixed(2)} MB`;
+        }
+        return `${Math.max(1, Math.round(num / 1024))} KB`;
+    }
+
+    function validatePortfolioFile(file) {
+        if (!file) {
+            return { error: "Please choose an image file to upload." };
+        }
+        const name = String(file.name || "");
+        const dotIdx = name.lastIndexOf(".");
+        const ext = dotIdx >= 0 ? name.slice(dotIdx).toLowerCase() : "";
+        const mime = String(file.type || "").toLowerCase();
+
+        if (mime && !ALLOWED_IMAGE_MIME_TYPES.has(mime)) {
+            return { error: "Unsupported format. Please select a JPEG, PNG, or WebP photograph." };
+        }
+        if (!mime && !ALLOWED_IMAGE_EXTENSIONS.includes(ext)) {
+            return { error: "Unsupported file extension. Allowed formats: JPEG, PNG, and WebP." };
+        }
+        if (ext && !ALLOWED_IMAGE_EXTENSIONS.includes(ext)) {
+            return { error: "Unsupported file extension. Allowed formats: JPEG, PNG, and WebP." };
+        }
+        if (typeof file.size !== "number" || file.size <= 0) {
+            return { error: "Selected image file is empty." };
+        }
+        if (file.size > MAX_PORTFOLIO_FILE_BYTES) {
+            return { error: "File exceeds the 4 MB maximum size limit per image." };
+        }
+        return { valid: true };
+    }
+
+    function validatePortfolioQueueEntry(entry) {
+        const fileCheck = validatePortfolioFile(entry && entry.file);
+        if (fileCheck.error) return fileCheck;
+
+        const cleanTitle = String((entry && entry.portfolio_title) || "").trim();
+        if (cleanTitle.length < 2 || cleanTitle.length > 120) {
+            return { error: "Portfolio title must be between 2 and 120 characters." };
+        }
+
+        const cleanSlug = String((entry && entry.category_slug) || "").trim().toLowerCase();
+        if (!CANONICAL_CATEGORY_SLUGS.has(cleanSlug)) {
+            return { error: "Please choose a supported Occasia service category." };
+        }
+
+        const cleanSummary = String((entry && entry.style_summary) || "").trim();
+        if (cleanSummary.length > 500) {
+            return { error: "Style description must be 500 characters or fewer." };
+        }
+
+        return {
+            valid: true,
+            cleanTitle,
+            cleanSlug,
+            cleanSummary,
+        };
+    }
+
+    function validatePortfolioEditValues(values) {
+        const cleanTitle = String((values && values.portfolio_title) || "").trim();
+        if (cleanTitle.length < 2 || cleanTitle.length > 120) {
+            return { error: "Portfolio title must be between 2 and 120 characters." };
+        }
+
+        const cleanSummary = String((values && values.style_summary) || "").trim();
+        if (cleanSummary.length > 500) {
+            return { error: "Style description must be 500 characters or fewer." };
+        }
+
+        return {
+            payload: {
+                portfolio_title: cleanTitle,
+                style_summary: cleanSummary,
+            },
+        };
     }
 
     function validateProfileUpdateValues(values) {
@@ -209,6 +324,19 @@
             vendor: null,
             isSaving: false,
             isLoggingOut: false,
+            portfolioItems: [],
+            maxImages: DEFAULT_MAX_PORTFOLIO_IMAGES,
+            uploadQueue: [],
+            isLoadingPortfolio: false,
+            isUploadingPortfolio: false,
+            deletingId: null,
+            pendingDeleteId: null,
+            editingId: null,
+            editTitle: "",
+            editSummary: "",
+            editError: "",
+            updatingId: null,
+            nextQueueSeq: 1,
         };
 
         function getEl(id) {
@@ -356,6 +484,8 @@
             setVisible("view-incomplete-banner", hasMissingOptional);
 
             populateEditForm(vendor);
+            updatePortfolioVisibilityNotice(vendor.approval_status);
+            updatePortfolioQuotaBadge();
 
             setVisible("dashboard-loading", false);
             setVisible("dashboard-unauthenticated", false);
@@ -363,8 +493,954 @@
             setVisible("dashboard-logout-btn", true);
         }
 
+        function revokeObjectUrl(url) {
+            if (
+                url &&
+                globalObj &&
+                globalObj.URL &&
+                typeof globalObj.URL.revokeObjectURL === "function"
+            ) {
+                try {
+                    globalObj.URL.revokeObjectURL(url);
+                } catch {
+                    // Ignore revoke errors
+                }
+            }
+        }
+
+        function showPortfolioFeedback(message, tone = "info") {
+            const banner = getEl("portfolio-feedback");
+            if (!banner) return;
+            banner.textContent = message;
+            banner.setAttribute("data-tone", tone);
+            setVisible("portfolio-feedback", true);
+        }
+
+        function clearPortfolioFeedback() {
+            const banner = getEl("portfolio-feedback");
+            if (!banner) return;
+            banner.textContent = "";
+            banner.setAttribute("data-tone", "info");
+            setVisible("portfolio-feedback", false);
+        }
+
+        function updatePortfolioVisibilityNotice(approvalStatus) {
+            const notice = getEl("portfolio-visibility-notice");
+            if (!notice) return;
+            const status = String(
+                approvalStatus || (state.vendor && state.vendor.approval_status) || "pending"
+            ).toLowerCase();
+            notice.className = "portfolio-visibility-notice";
+            if (status === "approved") {
+                notice.classList.add("is-approved");
+                notice.textContent =
+                    "Your vendor profile is approved. Active portfolio photographs below are eligible for public Occasia discovery and AI search.";
+            } else if (status === "rejected") {
+                notice.classList.add("is-rejected");
+                notice.textContent =
+                    "Your vendor profile is currently rejected and hidden from public Occasia discovery. You can still manage your private portfolio photographs here.";
+            } else {
+                notice.textContent =
+                    "Your vendor profile is pending admin approval. You can upload, preview, and manage your portfolio photographs now, but they will not appear in public search until your profile is approved. Uploading images does not automatically approve your profile.";
+            }
+        }
+
+        function updatePortfolioQuotaBadge() {
+            const badge = getEl("portfolio-count-badge");
+            const count = state.portfolioItems.length;
+            const max = state.maxImages || DEFAULT_MAX_PORTFOLIO_IMAGES;
+            if (badge) {
+                badge.textContent = `${count} / ${max} Images`;
+                badge.classList.toggle("is-full", count >= max);
+            }
+            const uploadBtn = getEl("upload-portfolio-btn");
+            if (uploadBtn) {
+                const hasUploadable = state.uploadQueue.some((e) => e.status !== "success");
+                uploadBtn.disabled = state.isUploadingPortfolio || !hasUploadable || count >= max;
+                uploadBtn.textContent = state.isUploadingPortfolio
+                    ? "Uploading Photographs..."
+                    : "Upload Selected Images";
+            }
+        }
+
+        function safeImageUrl(rawUrl, allowBlob = false) {
+            const val = String(rawUrl || "").trim();
+            if (!val) return "";
+            if (/^https?:\/\//i.test(val)) return val;
+            if (allowBlob && /^blob:/i.test(val)) return val;
+            return "";
+        }
+
+        function renderUploadQueue() {
+            const listEl = getEl("portfolio-queue-list");
+            const actionsEl = getEl("portfolio-upload-actions");
+            const hasItems = state.uploadQueue.length > 0;
+            setVisible("portfolio-queue-list", hasItems);
+            setVisible("portfolio-upload-actions", hasItems);
+            updatePortfolioQuotaBadge();
+
+            if (!listEl || !doc || typeof doc.createElement !== "function") return;
+            listEl.innerHTML = "";
+
+            for (const entry of state.uploadQueue) {
+                const card = doc.createElement("div");
+                card.className = "queue-item-card";
+                card.setAttribute("data-queue-id", entry.localId);
+
+                const thumbWrap = doc.createElement("div");
+                thumbWrap.className = "queue-thumb-wrap";
+                const previewSrc = safeImageUrl(entry.previewUrl, true);
+                if (previewSrc) {
+                    const img = doc.createElement("img");
+                    img.className = "queue-thumb-img";
+                    img.src = previewSrc;
+                    img.alt = entry.file ? entry.file.name : "Queued upload preview";
+                    thumbWrap.appendChild(img);
+                }
+
+                const body = doc.createElement("div");
+                body.className = "queue-item-body";
+
+                const header = doc.createElement("div");
+                header.className = "queue-item-header";
+                const nameSpan = doc.createElement("span");
+                nameSpan.className = "queue-filename";
+                nameSpan.textContent = entry.file
+                    ? `${entry.file.name} (${formatFileSize(entry.file.size)})`
+                    : "Selected image";
+
+                const metaWrap = doc.createElement("div");
+                metaWrap.className = "queue-item-meta";
+                const statusPill = doc.createElement("span");
+                statusPill.className = `queue-status-pill status-${entry.status}`;
+                const statusLabels = {
+                    ready: "Ready",
+                    uploading: "Uploading...",
+                    success: "Uploaded",
+                    error: "Failed",
+                };
+                statusPill.textContent = statusLabels[entry.status] || "Ready";
+
+                const removeBtn = doc.createElement("button");
+                removeBtn.type = "button";
+                removeBtn.className = "btn btn-ghost queue-remove-btn";
+                removeBtn.textContent = "Remove";
+                removeBtn.disabled = state.isUploadingPortfolio || entry.status === "uploading";
+                removeBtn.addEventListener("click", () => {
+                    removeQueueItem(entry.localId);
+                });
+
+                metaWrap.appendChild(statusPill);
+                metaWrap.appendChild(removeBtn);
+                header.appendChild(nameSpan);
+                header.appendChild(metaWrap);
+
+                const fieldsGrid = doc.createElement("div");
+                fieldsGrid.className = "queue-fields-grid";
+
+                const titleField = doc.createElement("div");
+                titleField.className = "form-field";
+                const titleLabel = doc.createElement("label");
+                const titleId = `queue-title-${entry.localId}`;
+                titleLabel.setAttribute("for", titleId);
+                titleLabel.textContent = "Portfolio Title";
+                const titleInput = doc.createElement("input");
+                titleInput.id = titleId;
+                titleInput.type = "text";
+                titleInput.className = "dashboard-input";
+                titleInput.maxLength = 120;
+                titleInput.required = true;
+                titleInput.value = entry.portfolio_title;
+                titleInput.disabled = state.isUploadingPortfolio || entry.status === "success";
+                titleInput.addEventListener("input", () => {
+                    entry.portfolio_title = titleInput.value;
+                });
+                titleField.appendChild(titleLabel);
+                titleField.appendChild(titleInput);
+
+                const catField = doc.createElement("div");
+                catField.className = "form-field";
+                const catLabel = doc.createElement("label");
+                const catId = `queue-category-${entry.localId}`;
+                catLabel.setAttribute("for", catId);
+                catLabel.textContent = "Category";
+                const catSelect = doc.createElement("select");
+                catSelect.id = catId;
+                catSelect.className = "dashboard-input";
+                catSelect.disabled = state.isUploadingPortfolio || entry.status === "success";
+                for (const optDef of CANONICAL_CATEGORY_OPTIONS) {
+                    const opt = doc.createElement("option");
+                    opt.value = optDef.slug;
+                    opt.textContent = optDef.name;
+                    if (optDef.slug === entry.category_slug) {
+                        opt.selected = true;
+                    }
+                    catSelect.appendChild(opt);
+                }
+                catSelect.value = entry.category_slug;
+                catSelect.addEventListener("change", () => {
+                    entry.category_slug = catSelect.value;
+                });
+                catField.appendChild(catLabel);
+                catField.appendChild(catSelect);
+
+                fieldsGrid.appendChild(titleField);
+                fieldsGrid.appendChild(catField);
+
+                const descField = doc.createElement("div");
+                descField.className = "form-field";
+                const descLabel = doc.createElement("label");
+                const descId = `queue-summary-${entry.localId}`;
+                descLabel.setAttribute("for", descId);
+                descLabel.textContent = "Style Description (Optional)";
+                const descInput = doc.createElement("input");
+                descInput.id = descId;
+                descInput.type = "text";
+                descInput.className = "dashboard-input";
+                descInput.maxLength = 500;
+                descInput.placeholder = "Describe palette, lighting, floral style, or theme";
+                descInput.value = entry.style_summary;
+                descInput.disabled = state.isUploadingPortfolio || entry.status === "success";
+                descInput.addEventListener("input", () => {
+                    entry.style_summary = descInput.value;
+                });
+                descField.appendChild(descLabel);
+                descField.appendChild(descInput);
+
+                body.appendChild(header);
+                body.appendChild(fieldsGrid);
+                body.appendChild(descField);
+
+                if (entry.statusMessage) {
+                    const msgEl = doc.createElement("p");
+                    msgEl.className = `queue-item-message${
+                        entry.status === "error"
+                            ? " is-error"
+                            : entry.status === "success"
+                            ? " is-success"
+                            : ""
+                    }`;
+                    msgEl.textContent = entry.statusMessage;
+                    body.appendChild(msgEl);
+                }
+
+                card.appendChild(thumbWrap);
+                card.appendChild(body);
+                listEl.appendChild(card);
+            }
+
+            if (actionsEl) {
+                actionsEl.hidden = !hasItems;
+            }
+        }
+
+        function openPreviewModal(item) {
+            const modal = getEl("portfolio-preview-modal");
+            const img = getEl("preview-modal-image");
+            const title = getEl("preview-modal-title");
+            const cat = getEl("preview-modal-category");
+            const summary = getEl("preview-modal-summary");
+
+            const url = safeImageUrl(item && item.image_url, false);
+            if (img) {
+                img.src = url;
+                img.alt = (item && item.portfolio_title) || "Portfolio photograph preview";
+            }
+            if (title) title.textContent = (item && item.portfolio_title) || "Portfolio Photograph";
+            if (cat) cat.textContent = (item && (item.category_name || item.category_slug)) || "Category";
+            if (summary) {
+                const text = String((item && item.style_summary) || "").trim();
+                summary.textContent = text || "No style description added for this photograph.";
+            }
+            if (modal) setVisible("portfolio-preview-modal", true);
+        }
+
+        function closePreviewModal() {
+            const img = getEl("preview-modal-image");
+            if (img) img.src = "";
+            setVisible("portfolio-preview-modal", false);
+        }
+
+        function renderPortfolioGallery() {
+            updatePortfolioQuotaBadge();
+            const hasItems = state.portfolioItems.length > 0;
+            setVisible("portfolio-loading", false);
+            setVisible("portfolio-empty-state", !hasItems);
+            setVisible("portfolio-grid", hasItems);
+
+            const gridEl = getEl("portfolio-grid");
+            if (!gridEl || !doc || typeof doc.createElement !== "function") return;
+            gridEl.innerHTML = "";
+
+            for (const item of state.portfolioItems) {
+                const card = doc.createElement("article");
+                card.className = "portfolio-card";
+                card.setAttribute("data-portfolio-id", item.id || "");
+
+                const media = doc.createElement("div");
+                media.className = "portfolio-card-media";
+                const safeUrl = safeImageUrl(item.image_url, false);
+                const img = doc.createElement("img");
+                img.className = "portfolio-card-img";
+                img.src = safeUrl;
+                img.alt = item.portfolio_title || "Vendor portfolio photograph";
+                img.loading = "lazy";
+                img.addEventListener("click", () => openPreviewModal(item));
+                media.appendChild(img);
+
+                const body = doc.createElement("div");
+                body.className = "portfolio-card-body";
+
+                const catBadge = doc.createElement("span");
+                catBadge.className = "portfolio-category-tag";
+                catBadge.textContent = item.category_name || item.category_slug || "Portfolio";
+
+                const titleEl = doc.createElement("h3");
+                titleEl.className = "portfolio-card-title";
+                titleEl.textContent = item.portfolio_title || "Untitled Photograph";
+
+                const summaryEl = doc.createElement("p");
+                summaryEl.className = "portfolio-card-summary";
+                const summaryText = String(item.style_summary || "").trim();
+                if (summaryText) {
+                    summaryEl.textContent = summaryText;
+                } else {
+                    summaryEl.classList.add("is-empty");
+                    summaryEl.textContent = "No style description added.";
+                }
+
+                const actions = doc.createElement("div");
+                actions.className = "portfolio-card-actions";
+
+                const previewBtn = doc.createElement("button");
+                previewBtn.type = "button";
+                previewBtn.className = "btn btn-secondary portfolio-card-btn";
+                previewBtn.textContent = "Preview";
+                previewBtn.addEventListener("click", () => openPreviewModal(item));
+
+                const editBtn = doc.createElement("button");
+                editBtn.type = "button";
+                editBtn.className = "btn btn-secondary portfolio-card-btn";
+                editBtn.textContent = "Edit";
+                editBtn.disabled = state.updatingId === item.id || state.deletingId === item.id;
+                editBtn.addEventListener("click", () => {
+                    startEditPortfolioItem(item);
+                });
+
+                const deleteBtn = doc.createElement("button");
+                deleteBtn.type = "button";
+                deleteBtn.className = "btn btn-ghost portfolio-card-btn";
+                deleteBtn.textContent = "Delete";
+                deleteBtn.disabled = state.deletingId === item.id || state.updatingId === item.id;
+                deleteBtn.addEventListener("click", () => {
+                    state.editingId = null;
+                    state.editError = "";
+                    state.pendingDeleteId = item.id;
+                    renderPortfolioGallery();
+                });
+
+                actions.appendChild(previewBtn);
+                actions.appendChild(editBtn);
+                actions.appendChild(deleteBtn);
+
+                body.appendChild(catBadge);
+                body.appendChild(titleEl);
+                body.appendChild(summaryEl);
+                body.appendChild(actions);
+
+                if (state.editingId === item.id) {
+                    const editForm = doc.createElement("form");
+                    editForm.className = "portfolio-edit-box";
+                    editForm.setAttribute("novalidate", "true");
+                    editForm.addEventListener("submit", (e) => {
+                        if (e && typeof e.preventDefault === "function") e.preventDefault();
+                        savePortfolioItemEdit(item.id);
+                    });
+
+                    const editNote = doc.createElement("p");
+                    editNote.className = "portfolio-edit-note";
+                    editNote.textContent = `Editing details · Category preserved (${item.category_name || item.category_slug || "Portfolio"})`;
+
+                    const titleGroup = doc.createElement("div");
+                    titleGroup.className = "form-field";
+                    const titleLabel = doc.createElement("label");
+                    const titleInputId = `edit-portfolio-title-${item.id}`;
+                    titleLabel.setAttribute("for", titleInputId);
+                    titleLabel.textContent = "Portfolio Title";
+                    const titleInput = doc.createElement("input");
+                    titleInput.id = titleInputId;
+                    titleInput.type = "text";
+                    titleInput.className = "dashboard-input";
+                    titleInput.required = true;
+                    titleInput.minLength = 2;
+                    titleInput.maxLength = 120;
+                    titleInput.value = state.editTitle;
+                    titleInput.disabled = state.updatingId === item.id;
+                    titleInput.addEventListener("input", () => {
+                        state.editTitle = titleInput.value;
+                    });
+                    titleGroup.appendChild(titleLabel);
+                    titleGroup.appendChild(titleInput);
+
+                    const summaryGroup = doc.createElement("div");
+                    summaryGroup.className = "form-field";
+                    const summaryLabel = doc.createElement("label");
+                    const summaryInputId = `edit-portfolio-summary-${item.id}`;
+                    summaryLabel.setAttribute("for", summaryInputId);
+                    summaryLabel.textContent = "Style Description (Optional)";
+                    const summaryInput = doc.createElement("textarea");
+                    summaryInput.id = summaryInputId;
+                    summaryInput.className = "dashboard-textarea portfolio-edit-textarea";
+                    summaryInput.rows = 3;
+                    summaryInput.maxLength = 500;
+                    summaryInput.placeholder = "Describe palette, lighting, floral style, or decor theme";
+                    summaryInput.value = state.editSummary;
+                    summaryInput.disabled = state.updatingId === item.id;
+                    summaryInput.addEventListener("input", () => {
+                        state.editSummary = summaryInput.value;
+                    });
+                    summaryGroup.appendChild(summaryLabel);
+                    summaryGroup.appendChild(summaryInput);
+
+                    editForm.appendChild(editNote);
+                    editForm.appendChild(titleGroup);
+                    editForm.appendChild(summaryGroup);
+
+                    if (state.editError) {
+                        const errEl = doc.createElement("p");
+                        errEl.className = "portfolio-edit-error";
+                        errEl.setAttribute("role", "alert");
+                        errEl.textContent = state.editError;
+                        editForm.appendChild(errEl);
+                    }
+
+                    const editRow = doc.createElement("div");
+                    editRow.className = "portfolio-confirm-row";
+
+                    const saveBtn = doc.createElement("button");
+                    saveBtn.type = "button";
+                    saveBtn.className = "btn btn-primary portfolio-card-btn";
+                    saveBtn.textContent =
+                        state.updatingId === item.id ? "Saving..." : "Save Changes";
+                    saveBtn.disabled = state.updatingId === item.id;
+                    saveBtn.addEventListener("click", () => {
+                        savePortfolioItemEdit(item.id);
+                    });
+
+                    const cancelEditBtn = doc.createElement("button");
+                    cancelEditBtn.type = "button";
+                    cancelEditBtn.className = "btn btn-ghost portfolio-card-btn";
+                    cancelEditBtn.textContent = "Cancel";
+                    cancelEditBtn.disabled = state.updatingId === item.id;
+                    cancelEditBtn.addEventListener("click", () => {
+                        cancelEditPortfolioItem();
+                    });
+
+                    editRow.appendChild(saveBtn);
+                    editRow.appendChild(cancelEditBtn);
+                    editForm.appendChild(editRow);
+                    body.appendChild(editForm);
+                }
+
+                if (state.pendingDeleteId === item.id) {
+                    const confirmBox = doc.createElement("div");
+                    confirmBox.className = "portfolio-delete-confirm";
+                    confirmBox.setAttribute("role", "alertdialog");
+                    const promptP = doc.createElement("p");
+                    promptP.textContent = "Permanently remove this photograph from your portfolio?";
+
+                    const confirmRow = doc.createElement("div");
+                    confirmRow.className = "portfolio-confirm-row";
+
+                    const confirmBtn = doc.createElement("button");
+                    confirmBtn.type = "button";
+                    confirmBtn.className = "btn btn-danger portfolio-card-btn";
+                    confirmBtn.textContent =
+                        state.deletingId === item.id ? "Deleting..." : "Confirm Delete";
+                    confirmBtn.disabled = state.deletingId === item.id;
+                    confirmBtn.addEventListener("click", () => {
+                        confirmDeletePortfolioItem(item.id);
+                    });
+
+                    const cancelBtn = doc.createElement("button");
+                    cancelBtn.type = "button";
+                    cancelBtn.className = "btn btn-ghost portfolio-card-btn";
+                    cancelBtn.textContent = "Cancel";
+                    cancelBtn.disabled = state.deletingId === item.id;
+                    cancelBtn.addEventListener("click", () => {
+                        state.pendingDeleteId = null;
+                        renderPortfolioGallery();
+                    });
+
+                    confirmRow.appendChild(confirmBtn);
+                    confirmRow.appendChild(cancelBtn);
+                    confirmBox.appendChild(promptP);
+                    confirmBox.appendChild(confirmRow);
+                    body.appendChild(confirmBox);
+                }
+
+                card.appendChild(media);
+                card.appendChild(body);
+                gridEl.appendChild(card);
+            }
+        }
+
+        function enqueuePortfolioFiles(fileList) {
+            clearPortfolioFeedback();
+            const files = Array.from(fileList || []);
+            if (!files.length) return;
+
+            const remainingSlots = Math.max(
+                0,
+                (state.maxImages || DEFAULT_MAX_PORTFOLIO_IMAGES) - state.portfolioItems.length
+            );
+            if (remainingSlots <= 0) {
+                showPortfolioFeedback(
+                    `Maximum portfolio limit of ${state.maxImages} active images reached. Delete an existing photograph before uploading more.`,
+                    "error"
+                );
+                return;
+            }
+
+            const defaultCat =
+                state.vendor && CANONICAL_CATEGORY_SLUGS.has(state.vendor.category_slug)
+                    ? state.vendor.category_slug
+                    : "wedding-decoration";
+            const rejectedNames = [];
+
+            for (const file of files) {
+                const check = validatePortfolioFile(file);
+                if (check.error) {
+                    rejectedNames.push(`${file.name || "file"}: ${check.error}`);
+                    continue;
+                }
+                let previewUrl = "";
+                if (
+                    globalObj &&
+                    globalObj.URL &&
+                    typeof globalObj.URL.createObjectURL === "function"
+                ) {
+                    try {
+                        previewUrl = globalObj.URL.createObjectURL(file);
+                    } catch {
+                        previewUrl = "";
+                    }
+                }
+                state.uploadQueue.push({
+                    localId: `q-${state.nextQueueSeq++}`,
+                    file,
+                    previewUrl,
+                    portfolio_title: derivePortfolioTitle(file.name),
+                    category_slug: defaultCat,
+                    style_summary: "",
+                    status: "ready",
+                    statusMessage: "",
+                });
+            }
+
+            const pendingAfter = state.uploadQueue.filter((e) => e.status !== "success").length;
+            if (rejectedNames.length) {
+                showPortfolioFeedback(rejectedNames.join(" "), "error");
+            } else if (pendingAfter > remainingSlots) {
+                showPortfolioFeedback(
+                    `You currently have ${remainingSlots} remaining portfolio slot${
+                        remainingSlots === 1 ? "" : "s"
+                    } (15 max). Remove extra queued files before uploading.`,
+                    "info"
+                );
+            }
+
+            renderUploadQueue();
+        }
+
+        function removeQueueItem(localId) {
+            const target = state.uploadQueue.find((e) => e.localId === localId);
+            if (target) {
+                revokeObjectUrl(target.previewUrl);
+            }
+            state.uploadQueue = state.uploadQueue.filter((e) => e.localId !== localId);
+            renderUploadQueue();
+        }
+
+        function clearUploadQueue() {
+            for (const entry of state.uploadQueue) {
+                revokeObjectUrl(entry.previewUrl);
+            }
+            state.uploadQueue = [];
+            renderUploadQueue();
+        }
+
+        async function loadVendorPortfolio() {
+            if (state.isLoadingPortfolio) return { ok: false, items: state.portfolioItems };
+            state.isLoadingPortfolio = true;
+            const refreshBtn = getEl("refresh-portfolio-btn");
+            if (refreshBtn) {
+                refreshBtn.disabled = true;
+                refreshBtn.textContent = "Refreshing...";
+            }
+            if (!state.portfolioItems.length) {
+                setVisible("portfolio-loading", true);
+                setVisible("portfolio-empty-state", false);
+                setVisible("portfolio-grid", false);
+            }
+
+            try {
+                let { response, payload } = await requestApiJson(
+                    "/api/vendor/portfolio",
+                    { method: "GET" },
+                    getCallContext()
+                );
+                if (response.status === 401) {
+                    const refreshed = await attemptSessionRefresh();
+                    if (refreshed.ok) {
+                        ({ response, payload } = await requestApiJson(
+                            "/api/vendor/portfolio",
+                            { method: "GET" },
+                            getCallContext()
+                        ));
+                    } else {
+                        showUnauthenticated("Your session expired. Please sign in again to manage your portfolio.");
+                        return { ok: false, items: [] };
+                    }
+                }
+                if (!response.ok || !payload) {
+                    setVisible("portfolio-loading", false);
+                    showPortfolioFeedback(
+                        (payload && payload.message) || "Unable to load portfolio photographs right now.",
+                        "error"
+                    );
+                    renderPortfolioGallery();
+                    return { ok: false, items: state.portfolioItems };
+                }
+
+                state.portfolioItems = Array.isArray(payload.items) ? payload.items : [];
+                state.maxImages = Number(payload.max_images) || DEFAULT_MAX_PORTFOLIO_IMAGES;
+                state.pendingDeleteId = null;
+                state.editingId = null;
+                state.editError = "";
+                updatePortfolioVisibilityNotice(
+                    payload.approval_status || (state.vendor && state.vendor.approval_status)
+                );
+                renderPortfolioGallery();
+                return { ok: true, items: state.portfolioItems, count: state.portfolioItems.length };
+            } catch {
+                setVisible("portfolio-loading", false);
+                showPortfolioFeedback(
+                    "Unable to reach the server to load your portfolio photographs.",
+                    "error"
+                );
+                renderPortfolioGallery();
+                return { ok: false, items: state.portfolioItems };
+            } finally {
+                state.isLoadingPortfolio = false;
+                if (refreshBtn) {
+                    refreshBtn.disabled = false;
+                    refreshBtn.textContent = "Refresh List";
+                }
+            }
+        }
+
+        async function handlePortfolioUploadSubmit(event) {
+            if (event && typeof event.preventDefault === "function") {
+                event.preventDefault();
+            }
+            if (state.isUploadingPortfolio) return;
+            clearPortfolioFeedback();
+
+            const pendingEntries = state.uploadQueue.filter((e) => e.status !== "success");
+            if (!pendingEntries.length) {
+                showPortfolioFeedback("Please choose at least one photograph to upload.", "error");
+                return;
+            }
+
+            const maxAllowed = state.maxImages || DEFAULT_MAX_PORTFOLIO_IMAGES;
+            const remainingSlots = Math.max(0, maxAllowed - state.portfolioItems.length);
+            if (remainingSlots <= 0) {
+                showPortfolioFeedback(
+                    `Portfolio limit reached (${maxAllowed} images max). Delete an existing photograph first.`,
+                    "error"
+                );
+                return;
+            }
+            if (pendingEntries.length > remainingSlots) {
+                showPortfolioFeedback(
+                    `You only have ${remainingSlots} remaining portfolio slot${
+                        remainingSlots === 1 ? "" : "s"
+                    } (${maxAllowed} max). Remove ${pendingEntries.length - remainingSlots} queued image(s) before uploading.`,
+                    "error"
+                );
+                return;
+            }
+
+            const validatedJobs = [];
+            for (const entry of pendingEntries) {
+                const check = validatePortfolioQueueEntry(entry);
+                if (check.error) {
+                    entry.status = "error";
+                    entry.statusMessage = check.error;
+                    renderUploadQueue();
+                    showPortfolioFeedback(
+                        `Please fix the error on "${(entry.file && entry.file.name) || "queued image"}": ${check.error}`,
+                        "error"
+                    );
+                    return;
+                }
+                validatedJobs.push({ entry, ...check });
+            }
+
+            state.isUploadingPortfolio = true;
+            renderUploadQueue();
+
+            let succeededCount = 0;
+            let failedCount = 0;
+            let sessionLost = false;
+
+            try {
+                for (const job of validatedJobs) {
+                    const { entry, cleanTitle, cleanSlug, cleanSummary } = job;
+                    entry.status = "uploading";
+                    entry.statusMessage = "Uploading photograph...";
+                    renderUploadQueue();
+
+                    const formData = new FormData();
+                    formData.append("portfolio_title", cleanTitle);
+                    formData.append("category_slug", cleanSlug);
+                    if (cleanSummary) {
+                        formData.append("style_summary", cleanSummary);
+                    }
+                    formData.append("image", entry.file);
+
+                    try {
+                        let { response, payload } = await requestApiJson(
+                            "/api/vendor/portfolio",
+                            { method: "POST", body: formData, includeCsrf: true },
+                            getCallContext()
+                        );
+                        if (response.status === 401) {
+                            const refreshed = await attemptSessionRefresh();
+                            if (refreshed.ok) {
+                                ({ response, payload } = await requestApiJson(
+                                    "/api/vendor/portfolio",
+                                    { method: "POST", body: formData, includeCsrf: true },
+                                    getCallContext()
+                                ));
+                            } else {
+                                sessionLost = true;
+                                entry.status = "error";
+                                entry.statusMessage = "Session expired. Please sign in again.";
+                                failedCount += 1;
+                                break;
+                            }
+                        }
+
+                        if (!response.ok || !payload || !payload.item) {
+                            entry.status = "error";
+                            entry.statusMessage =
+                                (payload && payload.message) || "Upload failed. Please try again.";
+                            failedCount += 1;
+                        } else {
+                            entry.status = "success";
+                            entry.statusMessage = payload.message || "Uploaded";
+                            revokeObjectUrl(entry.previewUrl);
+                            entry.previewUrl = "";
+                            succeededCount += 1;
+                        }
+                    } catch {
+                        entry.status = "error";
+                        entry.statusMessage = "Network error while uploading photograph.";
+                        failedCount += 1;
+                    }
+                    renderUploadQueue();
+                }
+            } finally {
+                state.isUploadingPortfolio = false;
+            }
+
+            if (sessionLost) {
+                showUnauthenticated("Your session expired during upload. Please sign in again.");
+                return;
+            }
+
+            if (succeededCount > 0) {
+                state.uploadQueue = state.uploadQueue.filter((e) => e.status !== "success");
+                await loadVendorPortfolio();
+            }
+            renderUploadQueue();
+
+            if (succeededCount > 0 && failedCount === 0) {
+                const pendingNotice =
+                    state.vendor && state.vendor.approval_status !== "approved"
+                        ? " Pending vendor uploads remain private until admin approval."
+                        : "";
+                showPortfolioFeedback(
+                    `Uploaded ${succeededCount} portfolio photograph${
+                        succeededCount === 1 ? "" : "s"
+                    }.${pendingNotice}`,
+                    "success"
+                );
+            } else if (succeededCount > 0 && failedCount > 0) {
+                showPortfolioFeedback(
+                    `Uploaded ${succeededCount} photograph(s), while ${failedCount} failed. Review the error messages below.`,
+                    "error"
+                );
+            } else if (failedCount > 0) {
+                showPortfolioFeedback(
+                    "Could not upload the selected photograph(s). Review the item error(s) below.",
+                    "error"
+                );
+            }
+        }
+
+        async function confirmDeletePortfolioItem(portfolioId) {
+            if (!portfolioId || state.deletingId) return;
+            clearPortfolioFeedback();
+            state.deletingId = portfolioId;
+            renderPortfolioGallery();
+
+            try {
+                let { response, payload } = await requestApiJson(
+                    `/api/vendor/portfolio/${encodeURIComponent(portfolioId)}`,
+                    { method: "DELETE", includeCsrf: true },
+                    getCallContext()
+                );
+                if (response.status === 401) {
+                    const refreshed = await attemptSessionRefresh();
+                    if (refreshed.ok) {
+                        ({ response, payload } = await requestApiJson(
+                            `/api/vendor/portfolio/${encodeURIComponent(portfolioId)}`,
+                            { method: "DELETE", includeCsrf: true },
+                            getCallContext()
+                        ));
+                    } else {
+                        showUnauthenticated("Your session expired. Please sign in again to delete images.");
+                        return;
+                    }
+                }
+                if (!response.ok) {
+                    showPortfolioFeedback(
+                        (payload && payload.message) || "Unable to delete portfolio photograph.",
+                        "error"
+                    );
+                    return;
+                }
+
+                state.pendingDeleteId = null;
+                state.deletingId = null;
+                await loadVendorPortfolio();
+                showPortfolioFeedback("Portfolio photograph deleted.", "success");
+            } catch {
+                showPortfolioFeedback(
+                    "Unable to reach the server to delete this photograph.",
+                    "error"
+                );
+            } finally {
+                state.deletingId = null;
+                renderPortfolioGallery();
+            }
+        }
+
+        function startEditPortfolioItem(item) {
+            if (!item || !item.id || state.updatingId) return;
+            clearPortfolioFeedback();
+            state.pendingDeleteId = null;
+            state.editingId = item.id;
+            state.editTitle = item.portfolio_title || "";
+            state.editSummary = item.style_summary || "";
+            state.editError = "";
+            renderPortfolioGallery();
+        }
+
+        function cancelEditPortfolioItem() {
+            if (state.updatingId) return;
+            state.editingId = null;
+            state.editTitle = "";
+            state.editSummary = "";
+            state.editError = "";
+            renderPortfolioGallery();
+        }
+
+        async function savePortfolioItemEdit(portfolioId) {
+            if (!portfolioId || state.updatingId) return { ok: false };
+            clearPortfolioFeedback();
+
+            const titleInput = getEl(`edit-portfolio-title-${portfolioId}`);
+            const summaryInput = getEl(`edit-portfolio-summary-${portfolioId}`);
+            const rawTitle = titleInput ? titleInput.value : state.editTitle;
+            const rawSummary = summaryInput ? summaryInput.value : state.editSummary;
+            state.editTitle = rawTitle;
+            state.editSummary = rawSummary;
+
+            const validation = validatePortfolioEditValues({
+                portfolio_title: rawTitle,
+                style_summary: rawSummary,
+            });
+            if (validation.error) {
+                state.editError = validation.error;
+                renderPortfolioGallery();
+                return { ok: false, error: validation.error };
+            }
+
+            state.updatingId = portfolioId;
+            state.editError = "";
+            renderPortfolioGallery();
+
+            try {
+                let { response, payload } = await requestApiJson(
+                    `/api/vendor/portfolio/${encodeURIComponent(portfolioId)}`,
+                    { method: "PATCH", body: validation.payload, includeCsrf: true },
+                    getCallContext()
+                );
+                if (response.status === 401) {
+                    const refreshed = await attemptSessionRefresh();
+                    if (refreshed.ok) {
+                        ({ response, payload } = await requestApiJson(
+                            `/api/vendor/portfolio/${encodeURIComponent(portfolioId)}`,
+                            { method: "PATCH", body: validation.payload, includeCsrf: true },
+                            getCallContext()
+                        ));
+                    } else {
+                        showUnauthenticated("Your session expired. Please sign in again to save portfolio edits.");
+                        return { ok: false };
+                    }
+                }
+                if (!response.ok || !payload || !payload.item) {
+                    const errMsg =
+                        (payload && payload.message) ||
+                        "Unable to update portfolio photograph details. Please check your entries.";
+                    state.editError = errMsg;
+                    showPortfolioFeedback(errMsg, "error");
+                    return { ok: false, error: errMsg };
+                }
+
+                state.editingId = null;
+                state.editTitle = "";
+                state.editSummary = "";
+                state.editError = "";
+                state.updatingId = null;
+                await loadVendorPortfolio();
+                showPortfolioFeedback("Portfolio photograph details updated.", "success");
+                return { ok: true, item: payload.item };
+            } catch {
+                const errMsg = "Unable to reach the server to save portfolio updates.";
+                state.editError = errMsg;
+                showPortfolioFeedback(errMsg, "error");
+                return { ok: false, error: errMsg };
+            } finally {
+                state.updatingId = null;
+                renderPortfolioGallery();
+            }
+        }
+
         function showUnauthenticated(message) {
             state.vendor = null;
+            state.portfolioItems = [];
+            state.pendingDeleteId = null;
+            state.editingId = null;
+            state.editTitle = "";
+            state.editSummary = "";
+            state.editError = "";
+            state.updatingId = null;
+            clearUploadQueue();
             const msgEl = getEl("unauth-message");
             if (msgEl && message) msgEl.textContent = message;
             setVisible("dashboard-loading", false);
@@ -573,6 +1649,59 @@
 
             const logoutBtn = getEl("dashboard-logout-btn");
             if (logoutBtn) logoutBtn.addEventListener("click", handleLogout);
+
+            const fileInput = getEl("portfolio-file-input");
+            const browseBtn = getEl("portfolio-browse-btn");
+            if (browseBtn && fileInput) {
+                browseBtn.addEventListener("click", () => fileInput.click());
+            }
+            if (fileInput) {
+                fileInput.addEventListener("change", () => {
+                    if (fileInput.files && fileInput.files.length > 0) {
+                        enqueuePortfolioFiles(fileInput.files);
+                        fileInput.value = "";
+                    }
+                });
+            }
+
+            const uploadForm = getEl("portfolio-upload-form");
+            if (uploadForm) {
+                uploadForm.addEventListener("dragover", (e) => {
+                    e.preventDefault();
+                    uploadForm.classList.add("is-dragover");
+                });
+                uploadForm.addEventListener("dragleave", () => {
+                    uploadForm.classList.remove("is-dragover");
+                });
+                uploadForm.addEventListener("drop", (e) => {
+                    e.preventDefault();
+                    uploadForm.classList.remove("is-dragover");
+                    const dropped = e.dataTransfer ? e.dataTransfer.files : null;
+                    if (dropped && dropped.length > 0) {
+                        enqueuePortfolioFiles(dropped);
+                    }
+                });
+                uploadForm.addEventListener("submit", handlePortfolioUploadSubmit);
+            }
+
+            const clearQueueBtn = getEl("clear-queue-btn");
+            if (clearQueueBtn) clearQueueBtn.addEventListener("click", clearUploadQueue);
+
+            const refreshPortfolioBtn = getEl("refresh-portfolio-btn");
+            if (refreshPortfolioBtn) refreshPortfolioBtn.addEventListener("click", loadVendorPortfolio);
+
+            const modalCloseBtn = getEl("preview-modal-close");
+            const modalBackdrop = getEl("preview-modal-backdrop");
+            if (modalCloseBtn) modalCloseBtn.addEventListener("click", closePreviewModal);
+            if (modalBackdrop) modalBackdrop.addEventListener("click", closePreviewModal);
+            if (doc && typeof doc.addEventListener === "function") {
+                doc.addEventListener("keydown", (e) => {
+                    const modal = getEl("portfolio-preview-modal");
+                    if (e.key === "Escape" && modal && !modal.hidden) {
+                        closePreviewModal();
+                    }
+                });
+            }
         }
 
         return {
@@ -582,27 +1711,47 @@
             loadVendorProfile,
             handleProfileSubmit,
             handleLogout,
+            loadVendorPortfolio,
+            enqueuePortfolioFiles,
+            removeQueueItem,
+            clearUploadQueue,
+            handlePortfolioUploadSubmit,
+            confirmDeletePortfolioItem,
+            startEditPortfolioItem,
+            cancelEditPortfolioItem,
+            savePortfolioItemEdit,
+            openPreviewModal,
+            closePreviewModal,
             bindEvents,
         };
     }
 
     if (typeof document !== "undefined") {
-        document.addEventListener("DOMContentLoaded", () => {
+        document.addEventListener("DOMContentLoaded", async () => {
             const controller = createDashboardController();
             controller.bindEvents();
-            controller.loadVendorProfile();
+            const session = await controller.loadVendorProfile();
+            if (session && session.authenticated) {
+                await controller.loadVendorPortfolio();
+            }
         });
     }
 
     if (typeof module !== "undefined" && module.exports) {
         module.exports = {
             CSRF_COOKIE_NAME,
+            MAX_PORTFOLIO_FILE_BYTES,
+            DEFAULT_MAX_PORTFOLIO_IMAGES,
             CANONICAL_CATEGORY_SLUGS,
             getApiBaseUrl,
             buildBackendUrl,
             getCookieValue,
             buildRequestInit,
             validateProfileUpdateValues,
+            validatePortfolioFile,
+            validatePortfolioQueueEntry,
+            validatePortfolioEditValues,
+            derivePortfolioTitle,
             createDashboardController,
         };
     }

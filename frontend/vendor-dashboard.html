@@ -187,9 +187,84 @@
                         </div>
                     </form>
                 </section>
+
+                <section class="dashboard-card" id="portfolio-section" aria-labelledby="portfolio-section-title">
+                    <div class="section-header-row">
+                        <div>
+                            <h2 class="section-card-title" id="portfolio-section-title">Portfolio Photographs</h2>
+                            <p class="section-card-subtitle">Upload genuine wedding &amp; event photographs for your studio portfolio.</p>
+                        </div>
+                        <div class="portfolio-header-tools">
+                            <span class="portfolio-quota-pill" id="portfolio-count-badge" aria-live="polite">0 / 15 Images</span>
+                            <button type="button" id="refresh-portfolio-btn" class="btn btn-ghost portfolio-refresh-btn">Refresh List</button>
+                        </div>
+                    </div>
+
+                    <div class="portfolio-visibility-notice" id="portfolio-visibility-notice" role="note">
+                        Your vendor profile is pending approval. Uploaded photographs stay private to your dashboard until an admin approves your profile.
+                    </div>
+
+                    <div id="portfolio-feedback" class="feedback-banner hidden" role="status" aria-live="polite" data-tone="info"></div>
+
+                    <form id="portfolio-upload-form" class="portfolio-upload-box" novalidate>
+                        <div class="upload-dropzone-row">
+                            <label for="portfolio-file-input" class="upload-picker-label">
+                                <span class="upload-picker-title">Select Portfolio Photographs</span>
+                                <span class="upload-picker-sub">JPEG, PNG, or WebP &middot; Max 4 MB each &middot; Up to 15 active images (multi-select uploads sequentially)</span>
+                            </label>
+                            <input
+                                id="portfolio-file-input"
+                                name="images"
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                                multiple
+                                class="sr-only"
+                            >
+                            <button type="button" id="portfolio-browse-btn" class="btn btn-secondary">Choose Photographs</button>
+                        </div>
+
+                        <div id="portfolio-queue-list" class="portfolio-queue-list hidden" aria-live="polite"></div>
+
+                        <div id="portfolio-upload-actions" class="form-actions-row hidden">
+                            <button type="submit" id="upload-portfolio-btn" class="btn btn-primary">Upload Selected Images</button>
+                            <button type="button" id="clear-queue-btn" class="btn btn-ghost">Clear Queue</button>
+                        </div>
+                    </form>
+
+                    <div id="portfolio-loading" class="portfolio-loading hidden" aria-live="polite">
+                        <div class="loading-spinner" aria-hidden="true"></div>
+                        <p>Loading your portfolio photographs...</p>
+                    </div>
+
+                    <div id="portfolio-empty-state" class="portfolio-empty-state hidden">
+                        <h3>No Portfolio Photographs Yet</h3>
+                        <p>
+                            Select genuine photographs from your studio above to build your Occasia portfolio. Added images can be previewed and managed here before public approval.
+                        </p>
+                    </div>
+
+                    <div id="portfolio-grid" class="portfolio-grid hidden"></div>
+                </section>
             </div>
         </div>
     </main>
+
+    <div id="portfolio-preview-modal" class="portfolio-modal hidden" role="dialog" aria-modal="true" aria-labelledby="preview-modal-title">
+        <div class="portfolio-modal-backdrop" id="preview-modal-backdrop"></div>
+        <div class="portfolio-modal-dialog">
+            <div class="portfolio-modal-header">
+                <div>
+                    <span class="overview-label" id="preview-modal-category">Category</span>
+                    <h3 class="section-card-title" id="preview-modal-title">Portfolio Preview</h3>
+                </div>
+                <button type="button" id="preview-modal-close" class="btn btn-ghost" aria-label="Close image preview">Close</button>
+            </div>
+            <div class="portfolio-modal-media">
+                <img id="preview-modal-image" src="" alt="Portfolio photograph preview">
+            </div>
+            <p class="portfolio-modal-summary" id="preview-modal-summary"></p>
+        </div>
+    </div>
 
     <footer class="site-footer">
         <div class="container footer-inner">
