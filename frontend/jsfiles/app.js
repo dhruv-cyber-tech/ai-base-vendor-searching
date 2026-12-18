@@ -356,6 +356,85 @@
         }
     }
 
+    function prepareBriefLines({ vendorName, categoryName, locationName, styleTitle, styleNotes }) {
+        const lines = [
+            "Occasia Event Style Brief",
+            `Vendor: ${vendorName || "Onboarded Vendor"}`,
+            `Category: ${categoryName || "Event Portfolio"}`,
+            `Location: ${locationName || "India"}`,
+            `Portfolio Style: ${styleTitle || "Selected Portfolio Look"}`,
+        ];
+        if (styleNotes && String(styleNotes).trim()) {
+            lines.push(`Style Notes: ${String(styleNotes).trim()}`);
+        }
+        return lines;
+    }
+
+    function selectVendorPreviewGroups(
+        items,
+        galleriesByVendor = {},
+        { maxPreviewImages = 3, activeCategory = "all" } = {}
+    ) {
+        if (!Array.isArray(items) || !items.length) {
+            return [];
+        }
+        const groups = [];
+        const byVendor = new Map();
+        const isFiltered = activeCategory && activeCategory !== "all";
+
+        items.forEach((item) => {
+            if (!item || typeof item !== "object") return;
+            const rawVendorId = item.vendor_id != null ? String(item.vendor_id).trim() : "";
+            const groupKey = rawVendorId || `__item_${item.index ?? groups.length}`;
+            let group = byVendor.get(groupKey);
+            if (!group) {
+                group = {
+                    vendorId: rawVendorId,
+                    vendorName: item.vendor_name || item.portfolio_title || item.display_title || "Onboarded Vendor",
+                    category: item.category || "Event Portfolio",
+                    categorySlug: item.category_slug || "",
+                    location: item.location || "Location not specified",
+                    styleSummary: item.style_summary || "",
+                    representativeItem: item,
+                    items: [],
+                };
+                byVendor.set(groupKey, group);
+                groups.push(group);
+            }
+            group.items.push(item);
+        });
+
+        return groups.map((group) => {
+            const vendorGallery =
+                group.vendorId &&
+                galleriesByVendor &&
+                typeof galleriesByVendor === "object" &&
+                Array.isArray(galleriesByVendor[group.vendorId])
+                    ? galleriesByVendor[group.vendorId]
+                    : null;
+
+            const fullPool =
+                vendorGallery && vendorGallery.length
+                    ? vendorGallery
+                    : group.items;
+
+            const previewPool =
+                !isFiltered && vendorGallery && vendorGallery.length
+                    ? vendorGallery
+                    : group.items.length
+                    ? group.items
+                    : fullPool;
+
+            const previewImages = previewPool.slice(0, maxPreviewImages);
+            return {
+                ...group,
+                previewImages,
+                totalCount: fullPool.length,
+                fullGallery: fullPool,
+            };
+        });
+    }
+
     function initOccasiaApp(deps = {}) {
         const doc = deps.document || (typeof document !== "undefined" ? document : null);
         if (!doc) return null;
@@ -385,6 +464,10 @@
         activeModalItem: null,
         activeModalImageUrl: null,
         activeModalFilename: null,
+        modalImageRequestId: 0,
+        activeVendorView: null,
+        lightboxIndex: 0,
+        lightboxImageRequestId: 0,
     };
 
     // DOM references
@@ -439,6 +522,8 @@
     const modalClose = doc.getElementById("modal-close");
     const modalDismissBtn = doc.getElementById("modal-dismiss-btn");
     const modalImg = doc.getElementById("modal-img");
+    const modalImageLoading = doc.getElementById("modal-image-loading");
+    const modalImageError = doc.getElementById("modal-image-error");
     const modalGalleryStrip = doc.getElementById("modal-gallery-strip");
     const modalBadge = doc.getElementById("modal-badge");
     const modalSourceBadge = doc.getElementById("modal-source-badge");
@@ -447,18 +532,41 @@
     const modalCategory = doc.getElementById("modal-category");
     const modalVendor = doc.getElementById("modal-vendor");
     const modalLocation = doc.getElementById("modal-location");
-    const modalFilename = doc.getElementById("modal-filename");
-    const modalIndex = doc.getElementById("modal-index");
-    const modalScoreRow = doc.getElementById("modal-score-row");
-    const modalScore = doc.getElementById("modal-score");
-    const modalModeRow = doc.getElementById("modal-mode-row");
-    const modalMode = doc.getElementById("modal-mode");
     const modalSimilarBtn = doc.getElementById("modal-similar-btn");
     const modalEnquiryBtn = doc.getElementById("modal-enquiry-btn");
     const modalEnquiryDrawer = doc.getElementById("modal-enquiry-drawer");
     const modalEnquiryNote = doc.getElementById("modal-enquiry-note");
     const modalEnquiryBrief = doc.getElementById("modal-enquiry-brief");
     const copyBriefBtn = doc.getElementById("copy-brief-btn");
+
+    const homepageView = doc.getElementById("homepage-view");
+    const vendorPortfolioView = doc.getElementById("vendor-portfolio-view");
+    const vendorViewBackBtn = doc.getElementById("vendor-view-back-btn");
+    const vendorViewEmptyBackBtn = doc.getElementById("vendor-view-empty-back-btn");
+    const vendorViewCountBadge = doc.getElementById("vendor-view-count-badge");
+    const vendorViewTitle = doc.getElementById("vendor-view-title");
+    const vendorViewCategory = doc.getElementById("vendor-view-category");
+    const vendorViewLocation = doc.getElementById("vendor-view-location");
+    const vendorViewSummary = doc.getElementById("vendor-view-summary");
+    const vendorViewEnquiryBtn = doc.getElementById("vendor-view-enquiry-btn");
+    const vendorViewEnquiryDrawer = doc.getElementById("vendor-view-enquiry-drawer");
+    const vendorViewEnquiryNote = doc.getElementById("vendor-view-enquiry-note");
+    const vendorViewEnquiryBrief = doc.getElementById("vendor-view-enquiry-brief");
+    const vendorViewCopyBtn = doc.getElementById("vendor-view-copy-btn");
+    const vendorViewGrid = doc.getElementById("vendor-view-grid");
+    const vendorViewEmpty = doc.getElementById("vendor-view-empty");
+
+    const portfolioLightbox = doc.getElementById("portfolio-lightbox");
+    const lightboxCloseBtn = doc.getElementById("lightbox-close-btn");
+    const lightboxDismissBtn = doc.getElementById("lightbox-dismiss-btn");
+    const lightboxPrevBtn = doc.getElementById("lightbox-prev-btn");
+    const lightboxNextBtn = doc.getElementById("lightbox-next-btn");
+    const lightboxLoading = doc.getElementById("lightbox-image-loading");
+    const lightboxError = doc.getElementById("lightbox-image-error");
+    const lightboxImg = doc.getElementById("lightbox-img");
+    const lightboxCounter = doc.getElementById("lightbox-counter");
+    const lightboxTitle = doc.getElementById("lightbox-title");
+    const lightboxSimilarBtn = doc.getElementById("lightbox-similar-btn");
 
     // ── Utilities ───────────────────────────────────────────────────────────
 
@@ -633,6 +741,153 @@
 
     // ── Rendering Results & Catalog ─────────────────────────────────────────
 
+    function getVendorGalleryForView(vendorId, fallbackItem = null) {
+        const cleanVendorId = vendorId != null ? String(vendorId).trim() : "";
+        if (cleanVendorId) {
+            const activeMap = state.galleriesByVendor;
+            if (activeMap && typeof activeMap === "object" && Array.isArray(activeMap[cleanVendorId])) {
+                return activeMap[cleanVendorId];
+            }
+            const catalogMap = state.catalogGalleriesByVendor;
+            if (catalogMap && typeof catalogMap === "object" && Array.isArray(catalogMap[cleanVendorId])) {
+                return catalogMap[cleanVendorId];
+            }
+            const matchingCatalog = state.catalogItems.filter(
+                (it) => it && String(it.vendor_id || "").trim() === cleanVendorId
+            );
+            if (matchingCatalog.length) {
+                return matchingCatalog;
+            }
+        }
+        if (
+            fallbackItem &&
+            fallbackItem.image_url &&
+            (!cleanVendorId || String(fallbackItem.vendor_id || "").trim() === cleanVendorId)
+        ) {
+            return [fallbackItem];
+        }
+        return [];
+    }
+
+    function createVendorShowcaseCard(group) {
+        const card = doc.createElement("article");
+        card.className = "portfolio-card vendor-showcase-card";
+
+        const media = doc.createElement("div");
+        media.className = "card-media";
+
+        const previewCount = group.previewImages.length;
+        const strip = doc.createElement("div");
+        strip.className = `vendor-preview-strip preview-count-${Math.max(1, Math.min(3, previewCount))}`;
+
+        group.previewImages.forEach((pItem, idx) => {
+            const tileBtn = doc.createElement("button");
+            tileBtn.type = "button";
+            tileBtn.className = "preview-tile-btn";
+            const itemTitle = pItem.portfolio_title || `${group.vendorName} portfolio ${idx + 1}`;
+            tileBtn.setAttribute("aria-label", `Inspect ${itemTitle}`);
+
+            const img = doc.createElement("img");
+            const resolvedUrl = buildBackendUrl(pItem.image_url, win);
+            img.alt = `${group.vendorName} — ${itemTitle}`;
+            img.loading = "lazy";
+            img.onerror = () => {
+                tileBtn.innerHTML = "";
+                const errSpan = doc.createElement("span");
+                errSpan.className = "preview-tile-error";
+                errSpan.textContent = "Preview unavailable";
+                tileBtn.appendChild(errSpan);
+            };
+            if (resolvedUrl) {
+                img.src = resolvedUrl;
+                tileBtn.appendChild(img);
+            } else {
+                const errSpan = doc.createElement("span");
+                errSpan.className = "preview-tile-error";
+                errSpan.textContent = "Preview unavailable";
+                tileBtn.appendChild(errSpan);
+            }
+
+            tileBtn.addEventListener("click", () => {
+                openDetailModal(
+                    {
+                        ...group.representativeItem,
+                        ...pItem,
+                        vendor_id: group.vendorId || group.representativeItem.vendor_id,
+                        vendor_name: group.vendorName,
+                        category: group.category,
+                        location: group.location,
+                    },
+                    false,
+                    null
+                );
+            });
+            strip.appendChild(tileBtn);
+        });
+
+        media.appendChild(strip);
+
+        const countPill = doc.createElement("span");
+        countPill.className = "vendor-photo-count";
+        countPill.textContent =
+            group.totalCount > previewCount
+                ? `${previewCount} of ${group.totalCount} Photos`
+                : `${group.totalCount} Photo${group.totalCount === 1 ? "" : "s"}`;
+        media.appendChild(countPill);
+
+        const body = doc.createElement("div");
+        body.className = "card-body";
+
+        const topMeta = doc.createElement("div");
+        topMeta.className = "card-top-meta";
+
+        const catPill = doc.createElement("span");
+        catPill.className = "card-category-pill";
+        catPill.textContent = group.category;
+
+        const sourceBadge = doc.createElement("span");
+        sourceBadge.className = "source-badge source-verified";
+        sourceBadge.textContent = "Onboarded Vendor";
+
+        topMeta.append(catPill, sourceBadge);
+
+        const title = doc.createElement("h3");
+        title.className = "card-title";
+        title.textContent = group.vendorName;
+
+        const vendorMeta = doc.createElement("p");
+        vendorMeta.className = "card-vendor-meta";
+        vendorMeta.textContent = group.location;
+
+        const simBox = doc.createElement("div");
+        simBox.className = "similarity-box";
+
+        const actionsPair = doc.createElement("div");
+        actionsPair.className = "card-actions-pair";
+
+        const fullPortfolioBtn = doc.createElement("button");
+        fullPortfolioBtn.type = "button";
+        fullPortfolioBtn.className = "card-action-btn card-action-primary";
+        fullPortfolioBtn.textContent = "View Full Portfolio";
+        fullPortfolioBtn.addEventListener("click", () => {
+            openVendorPortfolioView(group.vendorId, group.representativeItem);
+        });
+
+        const quickViewBtn = doc.createElement("button");
+        quickViewBtn.type = "button";
+        quickViewBtn.className = "card-action-btn card-action-secondary";
+        quickViewBtn.textContent = "Quick Look";
+        quickViewBtn.addEventListener("click", () => {
+            openDetailModal(group.representativeItem, false, null);
+        });
+
+        actionsPair.append(fullPortfolioBtn, quickViewBtn);
+        simBox.appendChild(actionsPair);
+        body.append(topMeta, title, vendorMeta, simBox);
+        card.append(media, body);
+        return card;
+    }
+
     function createPortfolioCard(item, isSearchResult, queryMode) {
         const card = doc.createElement("article");
         card.className = "portfolio-card";
@@ -724,15 +979,30 @@
             simBox.appendChild(simRow);
         }
 
+        const actionsContainer = doc.createElement("div");
+        actionsContainer.className = item.vendor_id ? "card-actions-pair" : "";
+
         const actionBtn = doc.createElement("button");
         actionBtn.type = "button";
         actionBtn.className = "card-action-btn";
-        actionBtn.textContent = "View Portfolio";
+        actionBtn.textContent = item.vendor_id ? "View Details" : "View Portfolio";
         actionBtn.addEventListener("click", () => {
             openDetailModal(item, isSearchResult, queryMode);
         });
+        actionsContainer.appendChild(actionBtn);
 
-        simBox.appendChild(actionBtn);
+        if (item.vendor_id) {
+            const fullBtn = doc.createElement("button");
+            fullBtn.type = "button";
+            fullBtn.className = "card-action-btn card-action-primary card-action-secondary";
+            fullBtn.textContent = "View Full Portfolio";
+            fullBtn.addEventListener("click", () => {
+                openVendorPortfolioView(item.vendor_id, item);
+            });
+            actionsContainer.appendChild(fullBtn);
+        }
+
+        simBox.appendChild(actionsContainer);
         body.append(topMeta, title, vendorMeta, simBox);
         card.append(media, body);
         return card;
@@ -791,13 +1061,18 @@
             return;
         }
 
+        const vendorGroups = selectVendorPreviewGroups(filtered, state.galleriesByVendor, {
+            maxPreviewImages: 3,
+            activeCategory: state.activeCategoryFilter,
+        });
+
         resultsGrid.classList.remove("hidden");
         resultsSubtext.textContent =
-            `Showing ${filtered.length} of ${state.catalogItems.length} onboarded vendor portfolio${state.catalogItems.length === 1 ? "" : "s"}. Run a search above to rank by visual & semantic similarity.`;
+            `Featuring ${vendorGroups.length} onboarded vendor${vendorGroups.length === 1 ? "" : "s"} (${filtered.length} active photograph${filtered.length === 1 ? "" : "s"}). Preview up to 3 looks per vendor or open their full portfolio.`;
 
         resultsGrid.innerHTML = "";
-        filtered.forEach((item) => {
-            resultsGrid.appendChild(createPortfolioCard(item, false, null));
+        vendorGroups.forEach((group) => {
+            resultsGrid.appendChild(createVendorShowcaseCard(group));
         });
     }
 
@@ -865,52 +1140,127 @@
 
     // ── Modal Lightbox & Gallery ────────────────────────────────────────────
 
+    function bindManagedImageElement({
+        imgEl,
+        loadingEl,
+        errorEl,
+        url,
+        alt,
+        isCurrent,
+        onLoad,
+        onError,
+    }) {
+        if (!imgEl) return;
+        const cleanUrl = typeof url === "string" ? url.trim() : "";
+
+        if (!cleanUrl) {
+            clearImageElementSrc(imgEl);
+            if (loadingEl) loadingEl.classList.add("hidden");
+            imgEl.classList.remove("is-loading");
+            imgEl.classList.add("hidden");
+            if (errorEl) errorEl.classList.remove("hidden");
+            if (typeof onError === "function") onError();
+            return;
+        }
+
+        if (errorEl) errorEl.classList.add("hidden");
+        if (loadingEl) loadingEl.classList.remove("hidden");
+
+        imgEl.onload = () => {
+            if (typeof isCurrent === "function" && !isCurrent()) return;
+            if (loadingEl) loadingEl.classList.add("hidden");
+            if (errorEl) errorEl.classList.add("hidden");
+            imgEl.classList.remove("hidden", "is-loading");
+            if (typeof onLoad === "function") onLoad();
+        };
+        imgEl.onerror = () => {
+            if (typeof isCurrent === "function" && !isCurrent()) return;
+            clearImageElementSrc(imgEl);
+            if (loadingEl) loadingEl.classList.add("hidden");
+            imgEl.classList.remove("is-loading");
+            imgEl.classList.add("hidden");
+            if (errorEl) errorEl.classList.remove("hidden");
+            if (typeof onError === "function") onError();
+        };
+
+        imgEl.classList.remove("hidden");
+        imgEl.classList.add("is-loading");
+        imgEl.alt = alt || "Vendor portfolio image";
+        imgEl.src = cleanUrl;
+
+        if (imgEl.complete && imgEl.naturalWidth > 0) {
+            if (loadingEl) loadingEl.classList.add("hidden");
+            if (errorEl) errorEl.classList.add("hidden");
+            imgEl.classList.remove("hidden", "is-loading");
+            if (typeof onLoad === "function") onLoad();
+        }
+    }
+
+    function clearImageElementSrc(imgEl) {
+        if (!imgEl) return;
+        imgEl.onload = null;
+        imgEl.onerror = null;
+        if (typeof imgEl.removeAttribute === "function") {
+            imgEl.removeAttribute("src");
+        } else {
+            imgEl.src = "";
+        }
+        imgEl.alt = "";
+    }
+
     function setModalMainImage(imageUrl, captionTitle, filename) {
-        state.activeModalImageUrl = imageUrl;
-        state.activeModalFilename = filename;
-        modalImg.src = imageUrl;
-        modalImg.alt = `${captionTitle} (${filename})`;
-        modalFilename.textContent = filename;
+        const cleanUrl = typeof imageUrl === "string" ? imageUrl.trim() : "";
+        const safeFilename = filename || "portfolio-reference.jpg";
+        state.activeModalImageUrl = cleanUrl || null;
+        state.activeModalFilename = safeFilename;
+        const reqId = (state.modalImageRequestId || 0) + 1;
+        state.modalImageRequestId = reqId;
 
         modalGalleryStrip.querySelectorAll(".gallery-thumb-btn").forEach((btn) => {
-            btn.classList.toggle("is-active", btn.getAttribute("data-gallery-url") === imageUrl);
+            btn.classList.toggle("is-active", btn.getAttribute("data-gallery-url") === cleanUrl);
         });
+
+        bindManagedImageElement({
+            imgEl: modalImg,
+            loadingEl: modalImageLoading,
+            errorEl: modalImageError,
+            url: cleanUrl,
+            alt: captionTitle ? `${captionTitle} portfolio image` : "Vendor portfolio image",
+            isCurrent: () => state.modalImageRequestId === reqId,
+            onLoad: () => {
+                if (modalSimilarBtn) modalSimilarBtn.disabled = !state.activeModalImageUrl;
+            },
+            onError: () => {
+                if (modalSimilarBtn) modalSimilarBtn.disabled = true;
+            },
+        });
+        if (cleanUrl && modalSimilarBtn) {
+            modalSimilarBtn.disabled = false;
+        }
     }
 
     function openDetailModal(item, isSearchResult, queryMode) {
         state.activeModalItem = item;
-        const titleText = item.vendor_name || item.portfolio_title || item.display_title || "Onboarded Vendor";
+        const vendorName = item.vendor_name || "Onboarded Vendor";
+        const itemTitle = item.portfolio_title || item.display_title || vendorName;
+        const categoryName = item.category || "Event Portfolio";
+        const locationName = item.location || "India";
 
         const resolvedImageUrl = buildBackendUrl(item.image_url, win);
-        setModalMainImage(resolvedImageUrl, titleText, item.filename);
+        setModalMainImage(resolvedImageUrl, itemTitle, item.filename);
 
         modalBadge.textContent = isSearchResult && item.rank
-            ? `Matched Portfolio · Rank #${item.rank}`
+            ? `Matched Look · Rank #${item.rank}`
             : "Vendor Portfolio";
         modalSourceBadge.textContent = "Onboarded Vendor";
         modalSourceBadge.className = "source-badge source-verified";
 
-        modalTitle.textContent = titleText;
+        modalTitle.textContent = vendorName;
         modalSummary.textContent =
-            item.style_summary || "Verified vendor portfolio stored in the Occasia discovery index.";
-        modalCategory.textContent = item.category || "Event Portfolio";
-        modalVendor.textContent = item.vendor_name || "Onboarded Vendor";
+            item.style_summary || "Verified vendor portfolio curated on Occasia.";
+        modalCategory.textContent = categoryName;
+        modalVendor.textContent = vendorName;
         modalLocation.textContent = item.location || "Not specified";
-        modalIndex.textContent = `#${item.index}`;
-
-        if (isSearchResult && typeof item.score === "number") {
-            modalScoreRow.classList.remove("hidden");
-            modalScore.textContent = item.score.toFixed(4);
-        } else {
-            modalScoreRow.classList.add("hidden");
-        }
-
-        if (isSearchResult && queryMode) {
-            modalModeRow.classList.remove("hidden");
-            modalMode.textContent = formatModeLabel(queryMode);
-        } else {
-            modalModeRow.classList.add("hidden");
-        }
 
         // Render interactive vendor portfolio gallery strip from deduplicated map (with legacy fallback)
         const vendorKey = item && item.vendor_id != null ? String(item.vendor_id).trim() : "";
@@ -931,19 +1281,23 @@
                 thumbBtn.type = "button";
                 thumbBtn.className = "gallery-thumb-btn";
                 thumbBtn.setAttribute("data-gallery-url", resolvedGalleryUrl);
-                thumbBtn.title = gItem.portfolio_title;
+                thumbBtn.title = gItem.portfolio_title || vendorName;
 
                 const thumbImg = doc.createElement("img");
                 thumbImg.src = resolvedGalleryUrl;
-                thumbImg.alt = gItem.portfolio_title;
+                thumbImg.alt = gItem.portfolio_title || vendorName;
                 thumbBtn.appendChild(thumbImg);
 
-                if (resolvedGalleryUrl === resolvedImageUrl) {
+                if (resolvedGalleryUrl && resolvedGalleryUrl === resolvedImageUrl) {
                     thumbBtn.classList.add("is-active");
                 }
 
                 thumbBtn.addEventListener("click", () => {
-                    setModalMainImage(resolvedGalleryUrl, gItem.portfolio_title, gItem.filename);
+                    setModalMainImage(
+                        resolvedGalleryUrl,
+                        gItem.portfolio_title || itemTitle,
+                        gItem.filename || item.filename
+                    );
                 });
                 modalGalleryStrip.appendChild(thumbBtn);
             });
@@ -951,17 +1305,23 @@
             modalGalleryStrip.classList.add("hidden");
         }
 
-        // Prepare Enquiry / Style Brief drawer (collapsed initially)
+        // Prepare customer-facing Event Style Brief drawer (collapsed initially)
         modalEnquiryDrawer.classList.add("hidden");
+        modalEnquiryBtn.classList.remove("is-active");
+        modalEnquiryBtn.setAttribute("aria-expanded", "false");
         copyBriefBtn.textContent = "Copy Style Brief";
         modalEnquiryNote.textContent =
-            "Copy your event style brief below when reaching out about this vendor portfolio.";
+            "Copy your event style brief below when reaching out about this vendor's work.";
 
-        const scoreLine = isSearchResult && typeof item.score === "number"
-            ? `\nCLIP Cosine Similarity: ${item.score.toFixed(4)}`
-            : "";
-        modalEnquiryBrief.value =
-            `Occasia Event Style Brief\nCategory: ${item.category || "Event Portfolio"}\nReference Style: ${titleText}\nPortfolio Ref: ${item.filename}${scoreLine}`;
+        const briefLines = prepareBriefLines({
+            vendorName,
+            categoryName,
+            locationName,
+            styleTitle: itemTitle,
+            styleNotes: item.style_summary || "",
+        });
+        modalEnquiryBrief.value = briefLines.join("\n");
+        modalEnquiryBrief.rows = Math.max(5, briefLines.length + 1);
 
         detailModal.classList.remove("hidden");
         if (doc.body && doc.body.style) doc.body.style.overflow = "hidden";
@@ -970,9 +1330,297 @@
     function closeDetailModal() {
         detailModal.classList.add("hidden");
         if (doc.body && doc.body.style) doc.body.style.overflow = "";
+        state.modalImageRequestId = (state.modalImageRequestId || 0) + 1;
+        clearImageElementSrc(modalImg);
+        if (modalImageLoading) modalImageLoading.classList.add("hidden");
+        if (modalImageError) modalImageError.classList.add("hidden");
+        if (modalEnquiryBtn) {
+            modalEnquiryBtn.classList.remove("is-active");
+            modalEnquiryBtn.setAttribute("aria-expanded", "false");
+        }
         state.activeModalItem = null;
         state.activeModalImageUrl = null;
         state.activeModalFilename = null;
+    }
+
+    // ── Dedicated Full Vendor Portfolio View & Lightbox ──────────────────────
+
+    function updateVendorUrlHash(vendorId) {
+        try {
+            if (!win || !win.location) return;
+            const targetHash = vendorId ? `#vendor=${encodeURIComponent(vendorId)}` : "";
+            if (win.history && typeof win.history.replaceState === "function" && !targetHash) {
+                win.history.replaceState(null, "", win.location.pathname + (win.location.search || ""));
+            } else if (win.history && typeof win.history.pushState === "function" && targetHash) {
+                if (win.location.hash !== targetHash) {
+                    win.history.pushState({ vendorId }, "", targetHash);
+                }
+            } else {
+                win.location.hash = targetHash;
+            }
+        } catch {
+            // Ignore restricted history APIs in synthetic environments
+        }
+    }
+
+    function renderLightboxImage(index) {
+        const view = state.activeVendorView;
+        if (!view || !Array.isArray(view.gallery) || !view.gallery.length) return;
+        const safeIdx = Math.max(0, Math.min(index, view.gallery.length - 1));
+        state.lightboxIndex = safeIdx;
+        const entry = view.gallery[safeIdx];
+        const reqId = (state.lightboxImageRequestId || 0) + 1;
+        state.lightboxImageRequestId = reqId;
+
+        const cleanUrl = buildBackendUrl(entry.image_url, win);
+        const captionTitle = entry.portfolio_title || `${view.vendorName} — Photo ${safeIdx + 1}`;
+        if (lightboxCounter) lightboxCounter.textContent = `${safeIdx + 1} of ${view.gallery.length}`;
+        if (lightboxTitle) lightboxTitle.textContent = captionTitle;
+        if (lightboxPrevBtn) lightboxPrevBtn.disabled = safeIdx <= 0;
+        if (lightboxNextBtn) lightboxNextBtn.disabled = safeIdx >= view.gallery.length - 1;
+        if (lightboxSimilarBtn) lightboxSimilarBtn.disabled = !cleanUrl;
+
+        bindManagedImageElement({
+            imgEl: lightboxImg,
+            loadingEl: lightboxLoading,
+            errorEl: lightboxError,
+            url: cleanUrl,
+            alt: `${view.vendorName} — ${captionTitle}`,
+            isCurrent: () => state.lightboxImageRequestId === reqId,
+            onLoad: () => {
+                if (lightboxSimilarBtn) lightboxSimilarBtn.disabled = !cleanUrl;
+            },
+            onError: () => {
+                if (lightboxSimilarBtn) lightboxSimilarBtn.disabled = true;
+            },
+        });
+    }
+
+    function openPortfolioLightbox(index = 0) {
+        const view = state.activeVendorView;
+        if (!portfolioLightbox || !view || !view.gallery.length) return;
+        renderLightboxImage(index);
+        portfolioLightbox.classList.remove("hidden");
+        if (doc.body && doc.body.style) doc.body.style.overflow = "hidden";
+    }
+
+    function closePortfolioLightbox() {
+        if (!portfolioLightbox) return;
+        portfolioLightbox.classList.add("hidden");
+        if (doc.body && doc.body.style) doc.body.style.overflow = "";
+        state.lightboxImageRequestId = (state.lightboxImageRequestId || 0) + 1;
+        clearImageElementSrc(lightboxImg);
+        if (lightboxLoading) lightboxLoading.classList.add("hidden");
+        if (lightboxError) lightboxError.classList.add("hidden");
+    }
+
+    function openVendorPortfolioView(vendorId, seedItem = null, { updateHash = true } = {}) {
+        const cleanVendorId = vendorId != null ? String(vendorId).trim() : "";
+        const fallbackItem =
+            seedItem ||
+            state.catalogItems.find((it) => it && String(it.vendor_id || "").trim() === cleanVendorId) ||
+            null;
+        const gallery = getVendorGalleryForView(cleanVendorId, fallbackItem);
+
+        const vendorName =
+            (fallbackItem && fallbackItem.vendor_name) ||
+            (gallery[0] && gallery[0].vendor_name) ||
+            "Vendor Portfolio";
+        const categoryName =
+            (fallbackItem && fallbackItem.category) ||
+            (gallery[0] && gallery[0].category) ||
+            "Event Portfolio";
+        const locationName =
+            (fallbackItem && fallbackItem.location) ||
+            (gallery[0] && gallery[0].location) ||
+            "India";
+        const styleSummary =
+            (fallbackItem && fallbackItem.style_summary) ||
+            (gallery[0] && gallery[0].style_summary) ||
+            "";
+
+        state.activeVendorView = {
+            vendorId: cleanVendorId,
+            vendorName,
+            category: categoryName,
+            location: locationName,
+            styleSummary,
+            gallery,
+        };
+
+        closeDetailModal();
+        closePortfolioLightbox();
+
+        if (vendorViewTitle) vendorViewTitle.textContent = vendorName;
+        if (vendorViewCategory) vendorViewCategory.textContent = categoryName;
+        if (vendorViewLocation) vendorViewLocation.textContent = locationName;
+        if (vendorViewCountBadge) {
+            vendorViewCountBadge.textContent = `${gallery.length} Photograph${gallery.length === 1 ? "" : "s"}`;
+        }
+        if (vendorViewSummary) {
+            if (styleSummary) {
+                vendorViewSummary.textContent = styleSummary;
+                vendorViewSummary.classList.remove("hidden");
+            } else {
+                vendorViewSummary.textContent = "";
+                vendorViewSummary.classList.add("hidden");
+            }
+        }
+
+        if (vendorViewEnquiryDrawer) vendorViewEnquiryDrawer.classList.add("hidden");
+        if (vendorViewEnquiryBtn) {
+            vendorViewEnquiryBtn.classList.remove("is-active");
+            vendorViewEnquiryBtn.setAttribute("aria-expanded", "false");
+        }
+        if (vendorViewCopyBtn) vendorViewCopyBtn.textContent = "Copy Style Brief";
+        if (vendorViewEnquiryNote) {
+            vendorViewEnquiryNote.textContent =
+                "Copy your event style brief below when reaching out about this vendor's complete portfolio.";
+        }
+        if (vendorViewEnquiryBrief) {
+            const lines = prepareBriefLines({
+                vendorName,
+                categoryName,
+                locationName,
+                styleTitle: `Complete Vendor Portfolio (${gallery.length} image${gallery.length === 1 ? "" : "s"})`,
+                styleNotes: styleSummary,
+            });
+            vendorViewEnquiryBrief.value = lines.join("\n");
+            vendorViewEnquiryBrief.rows = Math.max(5, lines.length + 1);
+        }
+
+        if (vendorViewGrid) vendorViewGrid.innerHTML = "";
+        if (!gallery.length) {
+            if (vendorViewGrid) vendorViewGrid.classList.add("hidden");
+            if (vendorViewEmpty) vendorViewEmpty.classList.remove("hidden");
+        } else {
+            if (vendorViewEmpty) vendorViewEmpty.classList.add("hidden");
+            if (vendorViewGrid) {
+                vendorViewGrid.classList.remove("hidden");
+                gallery.forEach((entry, idx) => {
+                    const card = doc.createElement("article");
+                    card.className = "vendor-full-card";
+
+                    const mediaBtn = doc.createElement("button");
+                    mediaBtn.type = "button";
+                    mediaBtn.className = "vendor-full-media-btn";
+                    const titleText = entry.portfolio_title || `${vendorName} — Look #${idx + 1}`;
+                    mediaBtn.setAttribute("aria-label", `Inspect ${titleText} (${idx + 1} of ${gallery.length})`);
+
+                    const loadingState = doc.createElement("div");
+                    loadingState.className = "modal-image-state modal-image-loading hidden";
+                    const spinner = doc.createElement("span");
+                    spinner.className = "modal-image-spinner";
+                    loadingState.appendChild(spinner);
+
+                    const errState = doc.createElement("div");
+                    errState.className = "modal-image-state modal-image-error hidden";
+                    const errTitle = doc.createElement("p");
+                    errTitle.className = "modal-image-error-title";
+                    errTitle.textContent = "Photograph unavailable";
+                    errState.appendChild(errTitle);
+
+                    const img = doc.createElement("img");
+                    img.loading = "lazy";
+                    mediaBtn.append(loadingState, errState, img);
+
+                    const resolvedUrl = buildBackendUrl(entry.image_url, win);
+                    bindManagedImageElement({
+                        imgEl: img,
+                        loadingEl: loadingState,
+                        errorEl: errState,
+                        url: resolvedUrl,
+                        alt: `${vendorName} — ${titleText}`,
+                        isCurrent: () => Boolean(state.activeVendorView && state.activeVendorView.vendorId === cleanVendorId),
+                    });
+
+                    mediaBtn.addEventListener("click", () => {
+                        openPortfolioLightbox(idx);
+                    });
+
+                    const caption = doc.createElement("div");
+                    caption.className = "vendor-full-caption";
+                    const capTitle = doc.createElement("p");
+                    capTitle.className = "vendor-full-title";
+                    capTitle.textContent = titleText;
+                    const capIdx = doc.createElement("span");
+                    capIdx.className = "vendor-full-index";
+                    capIdx.textContent = `${idx + 1} / ${gallery.length}`;
+                    caption.append(capTitle, capIdx);
+
+                    card.append(mediaBtn, caption);
+                    vendorViewGrid.appendChild(card);
+                });
+            }
+        }
+
+        if (homepageView) homepageView.classList.add("hidden");
+        if (vendorPortfolioView) vendorPortfolioView.classList.remove("hidden");
+        if (updateHash && cleanVendorId) {
+            updateVendorUrlHash(cleanVendorId);
+        }
+        if (typeof win.scrollTo === "function") {
+            win.scrollTo({ top: 0, behavior: "auto" });
+        }
+    }
+
+    function closeVendorPortfolioView({ updateHash = true } = {}) {
+        closePortfolioLightbox();
+        state.activeVendorView = null;
+        if (vendorViewGrid) vendorViewGrid.innerHTML = "";
+        if (vendorPortfolioView) vendorPortfolioView.classList.add("hidden");
+        if (homepageView) homepageView.classList.remove("hidden");
+        if (updateHash) {
+            updateVendorUrlHash("");
+        }
+    }
+
+    async function copyBriefToClipboard(textareaEl, btnEl) {
+        if (!textareaEl || !btnEl) return;
+        const text = textareaEl.value;
+        try {
+            if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(text);
+            } else {
+                textareaEl.select();
+                if (typeof doc.execCommand === "function") doc.execCommand("copy");
+            }
+            btnEl.textContent = "Copied!";
+            setTimeout(() => {
+                btnEl.textContent = "Copy Style Brief";
+            }, 1800);
+        } catch {
+            textareaEl.select();
+            btnEl.textContent = "Select & Ctrl+C";
+        }
+    }
+
+    async function triggerFindSimilarFromUrl(imageUrl, filename, closeCurrentViewer) {
+        const cleanUrl = typeof imageUrl === "string" ? imageUrl.trim() : "";
+        const safeFilename = filename || "portfolio-reference.jpg";
+        if (!cleanUrl) return;
+
+        try {
+            const res = await fetchFn(cleanUrl);
+            if (!res.ok) throw new Error("Could not fetch image");
+            const blob = await res.blob();
+            const file = new File([blob], safeFilename.split("/").pop() || "reference.jpg", {
+                type: blob.type || "image/jpeg",
+            });
+            if (typeof closeCurrentViewer === "function") closeCurrentViewer();
+            closeVendorPortfolioView();
+            setActiveFilterChip("all");
+            queryInput.value = "";
+            handleSelectedFile(file);
+            executeSearch();
+        } catch {
+            if (typeof closeCurrentViewer === "function") closeCurrentViewer();
+            closeVendorPortfolioView();
+            showAlert(
+                "Upload error",
+                "Could not load that portfolio image for similarity search. Please try uploading an image directly."
+            );
+        }
     }
 
     // ── Backend Communication ───────────────────────────────────────────────
@@ -1015,6 +1663,15 @@
                 `CLIP Ready · ${indexedCount} Vendor Portfolio${indexedCount === 1 ? "" : "s"}`
             );
             renderCatalogView();
+            if (win && win.location && typeof win.location.hash === "string") {
+                const match = win.location.hash.match(/^#vendor=([^&]+)/);
+                if (match && match[1]) {
+                    const hashVendorId = decodeURIComponent(match[1]);
+                    if (getVendorGalleryForView(hashVendorId).length) {
+                        openVendorPortfolioView(hashVendorId, null, { updateHash: false });
+                    }
+                }
+            }
         } catch {
             state.backendOnline = false;
             setEngineStatus("offline", "Search backend unreachable");
@@ -1151,7 +1808,19 @@
             link.addEventListener("click", () => {
                 primaryNav.classList.remove("is-open");
                 navToggle.setAttribute("aria-expanded", "false");
+                if (state.activeVendorView && (link.getAttribute("href") || "").startsWith("#")) {
+                    closeVendorPortfolioView();
+                }
             });
+        });
+    }
+
+    const brandLogoLink = doc.querySelector(".brand-logo");
+    if (brandLogoLink) {
+        brandLogoLink.addEventListener("click", () => {
+            if (state.activeVendorView) {
+                closeVendorPortfolioView();
+            }
         });
     }
 
@@ -1285,59 +1954,108 @@
         }
     });
     doc.addEventListener("keydown", (e) => {
+        if (portfolioLightbox && !portfolioLightbox.classList.contains("hidden")) {
+            if (e.key === "Escape") {
+                closePortfolioLightbox();
+            } else if (e.key === "ArrowLeft") {
+                renderLightboxImage((state.lightboxIndex || 0) - 1);
+            } else if (e.key === "ArrowRight") {
+                renderLightboxImage((state.lightboxIndex || 0) + 1);
+            }
+            return;
+        }
         if (e.key === "Escape" && !detailModal.classList.contains("hidden")) {
             closeDetailModal();
         }
     });
 
     modalEnquiryBtn.addEventListener("click", () => {
-        modalEnquiryDrawer.classList.toggle("hidden");
+        const isHidden = modalEnquiryDrawer.classList.toggle("hidden");
+        modalEnquiryBtn.classList.toggle("is-active", !isHidden);
+        modalEnquiryBtn.setAttribute("aria-expanded", String(!isHidden));
     });
 
-    copyBriefBtn.addEventListener("click", async () => {
-        const text = modalEnquiryBrief.value;
-        try {
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                await navigator.clipboard.writeText(text);
-            } else {
-                modalEnquiryBrief.select();
-                if (typeof doc.execCommand === "function") doc.execCommand("copy");
+    copyBriefBtn.addEventListener("click", () => copyBriefToClipboard(modalEnquiryBrief, copyBriefBtn));
+
+    modalSimilarBtn.addEventListener("click", () =>
+        triggerFindSimilarFromUrl(
+            state.activeModalImageUrl,
+            state.activeModalFilename,
+            closeDetailModal
+        )
+    );
+
+    if (vendorViewBackBtn) {
+        vendorViewBackBtn.addEventListener("click", () => closeVendorPortfolioView());
+    }
+    if (vendorViewEmptyBackBtn) {
+        vendorViewEmptyBackBtn.addEventListener("click", () => closeVendorPortfolioView());
+    }
+    if (vendorViewEnquiryBtn && vendorViewEnquiryDrawer) {
+        vendorViewEnquiryBtn.addEventListener("click", () => {
+            const isHidden = vendorViewEnquiryDrawer.classList.toggle("hidden");
+            vendorViewEnquiryBtn.classList.toggle("is-active", !isHidden);
+            vendorViewEnquiryBtn.setAttribute("aria-expanded", String(!isHidden));
+        });
+    }
+    if (vendorViewCopyBtn && vendorViewEnquiryBrief) {
+        vendorViewCopyBtn.addEventListener("click", () =>
+            copyBriefToClipboard(vendorViewEnquiryBrief, vendorViewCopyBtn)
+        );
+    }
+
+    if (lightboxCloseBtn) {
+        lightboxCloseBtn.addEventListener("click", closePortfolioLightbox);
+    }
+    if (lightboxDismissBtn) {
+        lightboxDismissBtn.addEventListener("click", closePortfolioLightbox);
+    }
+    if (portfolioLightbox) {
+        portfolioLightbox.addEventListener("click", (e) => {
+            if (e.target === portfolioLightbox) {
+                closePortfolioLightbox();
             }
-            copyBriefBtn.textContent = "Copied!";
-            setTimeout(() => {
-                copyBriefBtn.textContent = "Copy Style Brief";
-            }, 1800);
-        } catch {
-            modalEnquiryBrief.select();
-            copyBriefBtn.textContent = "Select & Ctrl+C";
-        }
-    });
-
-    modalSimilarBtn.addEventListener("click", async () => {
-        const imageUrl = state.activeModalImageUrl;
-        const filename = state.activeModalFilename;
-        if (!imageUrl || !filename) return;
-
-        try {
-            const res = await fetchFn(imageUrl);
-            if (!res.ok) throw new Error("Could not fetch image");
-            const blob = await res.blob();
-            const file = new File([blob], filename.split("/").pop() || "reference.jpg", {
-                type: blob.type || "image/jpeg",
-            });
-            closeDetailModal();
-            setActiveFilterChip("all");
-            queryInput.value = "";
-            handleSelectedFile(file);
-            executeSearch();
-        } catch {
-            closeDetailModal();
-            showAlert(
-                "Upload error",
-                "Could not load that portfolio image for similarity search. Please try uploading an image directly."
+        });
+    }
+    if (lightboxPrevBtn) {
+        lightboxPrevBtn.addEventListener("click", () =>
+            renderLightboxImage((state.lightboxIndex || 0) - 1)
+        );
+    }
+    if (lightboxNextBtn) {
+        lightboxNextBtn.addEventListener("click", () =>
+            renderLightboxImage((state.lightboxIndex || 0) + 1)
+        );
+    }
+    if (lightboxSimilarBtn) {
+        lightboxSimilarBtn.addEventListener("click", () => {
+            const view = state.activeVendorView;
+            const entry = view && view.gallery ? view.gallery[state.lightboxIndex || 0] : null;
+            if (!entry) return;
+            triggerFindSimilarFromUrl(
+                buildBackendUrl(entry.image_url, win),
+                entry.filename || "portfolio-reference.jpg",
+                closePortfolioLightbox
             );
-        }
-    });
+        });
+    }
+
+    if (win && typeof win.addEventListener === "function") {
+        win.addEventListener("popstate", () => {
+            const hash = (win.location && win.location.hash) || "";
+            const match = hash.match(/^#vendor=([^&]+)/);
+            if (match && match[1]) {
+                const hashVendorId = decodeURIComponent(match[1]);
+                if (getVendorGalleryForView(hashVendorId).length) {
+                    openVendorPortfolioView(hashVendorId, null, { updateHash: false });
+                    return;
+                }
+            }
+            if (state.activeVendorView) {
+                closeVendorPortfolioView({ updateHash: false });
+            }
+        });
+    }
 
         // Initialize on page load unless caller defers startup (e.g. unit tests)
         updateModeIndicators();
@@ -1354,6 +2072,11 @@
             renderCatalogView,
             renderSearchResults,
             openDetailModal,
+            openVendorPortfolioView,
+            closeVendorPortfolioView,
+            openPortfolioLightbox,
+            renderLightboxImage,
+            closePortfolioLightbox,
         };
     }
 
@@ -1375,6 +2098,7 @@
             parseJpegExifOrientation,
             drawOrientedImageOnCanvas,
             prepareSearchImageBlob,
+            selectVendorPreviewGroups,
             initOccasiaApp,
         };
     }

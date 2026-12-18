@@ -40,6 +40,7 @@
     </header>
 
     <main>
+        <div id="homepage-view">
         <!-- Hero Section -->
         <section class="hero-section" id="hero">
             <div class="container hero-grid">
@@ -549,7 +550,93 @@
                 </div>
             </div>
         </section>
+        </div>
+
+        <!-- Dedicated Full Vendor Portfolio View -->
+        <section class="vendor-portfolio-view hidden" id="vendor-portfolio-view" aria-live="polite">
+            <div class="container">
+                <div class="vendor-view-topbar">
+                    <button type="button" class="vendor-back-btn" id="vendor-view-back-btn">
+                        <span aria-hidden="true">&larr;</span>
+                        <span>Back to Homepage</span>
+                    </button>
+                </div>
+
+                <header class="vendor-hero-panel">
+                    <div class="vendor-hero-copy">
+                        <div class="vendor-hero-badges">
+                            <span class="source-badge source-verified">Onboarded Vendor</span>
+                            <span class="vendor-count-pill" id="vendor-view-count-badge">0 Photographs</span>
+                        </div>
+                        <h1 class="vendor-view-title" id="vendor-view-title">Vendor Portfolio</h1>
+                        <div class="vendor-view-meta">
+                            <span class="card-category-pill" id="vendor-view-category">Event Portfolio</span>
+                            <span class="vendor-view-location" id="vendor-view-location">India</span>
+                        </div>
+                        <p class="vendor-view-summary hidden" id="vendor-view-summary"></p>
+                    </div>
+                    <div class="vendor-hero-actions">
+                        <button type="button" class="btn btn-primary" id="vendor-view-enquiry-btn" aria-expanded="false">
+                            Enquiry / Style Brief
+                        </button>
+                    </div>
+                </header>
+
+                <div class="enquiry-drawer vendor-view-enquiry hidden" id="vendor-view-enquiry-drawer">
+                    <p class="enquiry-note" id="vendor-view-enquiry-note"></p>
+                    <textarea id="vendor-view-enquiry-brief" class="enquiry-brief-box" rows="6" readonly></textarea>
+                    <div class="enquiry-drawer-actions">
+                        <button type="button" class="btn-inline btn-inline-primary" id="vendor-view-copy-btn">Copy Style Brief</button>
+                        <a href="/registration" class="btn-inline enquiry-portal-link">Vendor Onboarding Portal &rarr;</a>
+                    </div>
+                </div>
+
+                <div class="vendor-full-grid" id="vendor-view-grid"></div>
+
+                <div class="state-card hidden" id="vendor-view-empty">
+                    <h3 class="state-title">No Portfolio Photographs Yet</h3>
+                    <p class="state-description">
+                        This vendor does not have any active portfolio photographs published right now.
+                    </p>
+                    <div class="state-actions">
+                        <button type="button" class="btn btn-primary" id="vendor-view-empty-back-btn">Back to Homepage</button>
+                    </div>
+                </div>
+            </div>
+        </section>
     </main>
+
+    <!-- Full-Portfolio Lightbox Viewer (Next / Previous Navigation) -->
+    <div class="modal-backdrop hidden" id="portfolio-lightbox" role="dialog" aria-modal="true" aria-labelledby="lightbox-title">
+        <div class="modal-dialog lightbox-dialog">
+            <button type="button" class="modal-close" id="lightbox-close-btn" aria-label="Close full image viewer">&times;</button>
+            <div class="lightbox-stage">
+                <button type="button" class="lightbox-nav-btn lightbox-prev-btn" id="lightbox-prev-btn" aria-label="Previous portfolio image">&larr;</button>
+                <div class="lightbox-image-wrap">
+                    <div class="modal-image-state modal-image-loading hidden" id="lightbox-image-loading" aria-live="polite">
+                        <span class="modal-image-spinner" aria-hidden="true"></span>
+                        <span>Loading full photograph...</span>
+                    </div>
+                    <div class="modal-image-state modal-image-error hidden" id="lightbox-image-error" role="status">
+                        <p class="modal-image-error-title">Photograph unavailable</p>
+                        <p class="modal-image-error-desc">This image could not be loaded. Use Next/Previous to view other photographs.</p>
+                    </div>
+                    <img id="lightbox-img" alt="">
+                </div>
+                <button type="button" class="lightbox-nav-btn lightbox-next-btn" id="lightbox-next-btn" aria-label="Next portfolio image">&rarr;</button>
+            </div>
+            <div class="lightbox-footer">
+                <div class="lightbox-caption">
+                    <span class="lightbox-counter" id="lightbox-counter">1 of 1</span>
+                    <h3 class="lightbox-title" id="lightbox-title">Portfolio Photograph</h3>
+                </div>
+                <div class="lightbox-actions">
+                    <button type="button" class="btn btn-primary" id="lightbox-similar-btn">Find Visually Similar</button>
+                    <button type="button" class="btn btn-ghost" id="lightbox-dismiss-btn">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- Portfolio / Vendor Detail Modal -->
     <div class="modal-backdrop hidden" id="detail-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
@@ -557,14 +644,22 @@
             <button type="button" class="modal-close" id="modal-close" aria-label="Close details">&times;</button>
             <div class="modal-layout">
                 <div class="modal-media-col">
-                    <div class="modal-image-wrap">
-                        <img id="modal-img" src="" alt="">
+                    <div class="modal-image-wrap" id="modal-image-wrap">
+                        <div class="modal-image-state modal-image-loading hidden" id="modal-image-loading" aria-live="polite">
+                            <span class="modal-image-spinner" aria-hidden="true"></span>
+                            <span>Loading portfolio preview...</span>
+                        </div>
+                        <div class="modal-image-state modal-image-error hidden" id="modal-image-error" role="status">
+                            <p class="modal-image-error-title">Portfolio preview unavailable</p>
+                            <p class="modal-image-error-desc">This photograph could not be loaded right now. Select another thumbnail or try again shortly.</p>
+                        </div>
+                        <img id="modal-img" alt="">
                     </div>
-                    <div class="modal-gallery-strip hidden" id="modal-gallery-strip" aria-label="Category portfolio gallery"></div>
+                    <div class="modal-gallery-strip hidden" id="modal-gallery-strip" aria-label="Vendor portfolio gallery"></div>
                 </div>
                 <div class="modal-info">
                     <div class="modal-badges">
-                        <span class="section-eyebrow" id="modal-badge">Portfolio Item</span>
+                        <span class="section-eyebrow" id="modal-badge">Vendor Portfolio</span>
                         <span class="source-badge source-verified" id="modal-source-badge">Onboarded Vendor</span>
                     </div>
                     <h3 class="modal-title" id="modal-title"></h3>
@@ -583,37 +678,21 @@
                             <dt>Location</dt>
                             <dd id="modal-location"></dd>
                         </div>
-                        <div class="meta-row">
-                            <dt>Dataset File</dt>
-                            <dd id="modal-filename"></dd>
-                        </div>
-                        <div class="meta-row">
-                            <dt>FAISS Index ID</dt>
-                            <dd id="modal-index"></dd>
-                        </div>
-                        <div class="meta-row hidden" id="modal-score-row">
-                            <dt>CLIP Cosine Similarity</dt>
-                            <dd id="modal-score"></dd>
-                        </div>
-                        <div class="meta-row hidden" id="modal-mode-row">
-                            <dt>Search Mode</dt>
-                            <dd id="modal-mode"></dd>
-                        </div>
                     </dl>
 
-                    <!-- Honest Enquiry / Style Brief Drawer -->
+                    <!-- Customer Enquiry / Style Brief Drawer -->
                     <div class="enquiry-drawer hidden" id="modal-enquiry-drawer">
                         <p class="enquiry-note" id="modal-enquiry-note"></p>
-                        <textarea id="modal-enquiry-brief" class="enquiry-brief-box" rows="3" readonly></textarea>
+                        <textarea id="modal-enquiry-brief" class="enquiry-brief-box" rows="6" readonly></textarea>
                         <div class="enquiry-drawer-actions">
-                            <button type="button" class="btn-inline" id="copy-brief-btn">Copy Style Brief</button>
-                            <a href="/registration" class="btn-inline">Vendor Onboarding Portal &rarr;</a>
+                            <button type="button" class="btn-inline btn-inline-primary" id="copy-brief-btn">Copy Style Brief</button>
+                            <a href="/registration" class="btn-inline enquiry-portal-link">Vendor Onboarding Portal &rarr;</a>
                         </div>
                     </div>
 
                     <div class="modal-actions">
                         <button type="button" class="btn btn-primary" id="modal-similar-btn">Find Visually Similar</button>
-                        <button type="button" class="btn btn-secondary" id="modal-enquiry-btn">Enquiry / Style Brief</button>
+                        <button type="button" class="btn btn-secondary" id="modal-enquiry-btn" aria-expanded="false">Enquiry / Style Brief</button>
                         <button type="button" class="btn btn-ghost" id="modal-dismiss-btn">Close</button>
                     </div>
                 </div>
