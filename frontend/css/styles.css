@@ -151,6 +151,29 @@ textarea {
     transform-origin: left;
 }
 
+.nav-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 9px 18px;
+    border-radius: 999px;
+    background-color: var(--plum);
+    color: var(--white);
+    border: 1px solid var(--plum);
+    text-decoration: none;
+    font-size: 0.9rem;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background-color var(--transition), transform var(--transition), box-shadow var(--transition);
+}
+
+.nav-cta:hover {
+    background-color: var(--plum-hover);
+    border-color: var(--plum-hover);
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-sm);
+}
+
 .nav-toggle {
     display: none;
     flex-direction: column;
@@ -1751,9 +1774,25 @@ textarea {
     color: var(--plum);
 }
 
+.footer-links .footer-vendor-link {
+    color: var(--plum);
+    font-weight: 600;
+}
+
+.footer-links .footer-vendor-link:hover {
+    text-decoration: underline;
+}
+
 /* ── Responsive Breakpoints ──────────────────────────────────────────────── */
 
 @media (max-width: 1023px) {
+    .primary-nav {
+        gap: 18px;
+    }
+
+    .nav-link {
+        white-space: nowrap;
+    }
     .hero-grid {
         grid-template-columns: 1fr;
         gap: 32px;
@@ -1818,6 +1857,12 @@ textarea {
     .nav-link {
         width: 100%;
         padding: 8px 0;
+    }
+
+    .nav-cta {
+        width: 100%;
+        margin-top: 6px;
+        padding: 11px 18px;
     }
 
     .hero-section {
