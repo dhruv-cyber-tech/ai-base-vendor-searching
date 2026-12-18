@@ -584,11 +584,40 @@
 
                 <div class="enquiry-drawer vendor-view-enquiry hidden" id="vendor-view-enquiry-drawer">
                     <p class="enquiry-note" id="vendor-view-enquiry-note"></p>
-                    <textarea id="vendor-view-enquiry-brief" class="enquiry-brief-box" rows="6" readonly></textarea>
-                    <div class="enquiry-drawer-actions">
-                        <button type="button" class="btn-inline btn-inline-primary" id="vendor-view-copy-btn">Copy Style Brief</button>
-                        <a href="/registration" class="btn-inline enquiry-portal-link">Vendor Onboarding Portal &rarr;</a>
-                    </div>
+                    <form id="vendor-view-enquiry-form" class="enquiry-form" novalidate>
+                        <div class="enquiry-form-grid">
+                            <div class="enquiry-field">
+                                <label for="vendor-view-enquiry-name">Your Name <span class="required-star" aria-hidden="true">*</span></label>
+                                <input id="vendor-view-enquiry-name" name="customer_name" type="text" class="enquiry-input" required minlength="2" maxlength="120" placeholder="e.g. Meera Nair">
+                            </div>
+                            <div class="enquiry-field">
+                                <label for="vendor-view-enquiry-email">Email Address <span class="required-star" aria-hidden="true">*</span></label>
+                                <input id="vendor-view-enquiry-email" name="customer_email" type="email" class="enquiry-input" required maxlength="254" placeholder="you@example.com">
+                            </div>
+                            <div class="enquiry-field">
+                                <label for="vendor-view-enquiry-phone">Phone <span class="optional-hint">(Optional)</span></label>
+                                <input id="vendor-view-enquiry-phone" name="customer_phone" type="tel" class="enquiry-input" maxlength="40" placeholder="+91 98765 43210">
+                            </div>
+                            <div class="enquiry-field">
+                                <label for="vendor-view-enquiry-date">Event Date <span class="optional-hint">(Optional)</span></label>
+                                <input id="vendor-view-enquiry-date" name="event_date" type="date" class="enquiry-input">
+                            </div>
+                        </div>
+                        <div class="sr-only" aria-hidden="true">
+                            <label for="vendor-view-enquiry-website">Website</label>
+                            <input id="vendor-view-enquiry-website" name="website" type="text" tabindex="-1" autocomplete="off">
+                        </div>
+                        <div class="enquiry-field">
+                            <label for="vendor-view-enquiry-brief">Event Requirements / Style Brief <span class="required-star" aria-hidden="true">*</span></label>
+                            <textarea id="vendor-view-enquiry-brief" name="message" class="enquiry-brief-box" rows="6" required minlength="5" maxlength="2000"></textarea>
+                        </div>
+                        <div class="enquiry-feedback hidden" id="vendor-view-enquiry-feedback" role="status" aria-live="polite" data-tone="info"></div>
+                        <div class="enquiry-drawer-actions">
+                            <button type="submit" class="btn-inline btn-inline-primary" id="vendor-view-submit-btn">Send Enquiry</button>
+                            <button type="button" class="btn-inline" id="vendor-view-copy-btn">Copy Style Brief</button>
+                            <a href="/registration" class="btn-inline enquiry-portal-link">Vendor Onboarding Portal &rarr;</a>
+                        </div>
+                    </form>
                 </div>
 
                 <div class="vendor-full-grid" id="vendor-view-grid"></div>
@@ -632,6 +661,7 @@
                 </div>
                 <div class="lightbox-actions">
                     <button type="button" class="btn btn-primary" id="lightbox-similar-btn">Find Visually Similar</button>
+                    <button type="button" class="btn btn-secondary" id="lightbox-enquire-btn">Enquire About Photo</button>
                     <button type="button" class="btn btn-ghost" id="lightbox-dismiss-btn">Close</button>
                 </div>
             </div>
@@ -683,11 +713,40 @@
                     <!-- Customer Enquiry / Style Brief Drawer -->
                     <div class="enquiry-drawer hidden" id="modal-enquiry-drawer">
                         <p class="enquiry-note" id="modal-enquiry-note"></p>
-                        <textarea id="modal-enquiry-brief" class="enquiry-brief-box" rows="6" readonly></textarea>
-                        <div class="enquiry-drawer-actions">
-                            <button type="button" class="btn-inline btn-inline-primary" id="copy-brief-btn">Copy Style Brief</button>
-                            <a href="/registration" class="btn-inline enquiry-portal-link">Vendor Onboarding Portal &rarr;</a>
-                        </div>
+                        <form id="modal-enquiry-form" class="enquiry-form" novalidate>
+                            <div class="enquiry-form-grid">
+                                <div class="enquiry-field">
+                                    <label for="modal-enquiry-name">Your Name <span class="required-star" aria-hidden="true">*</span></label>
+                                    <input id="modal-enquiry-name" name="customer_name" type="text" class="enquiry-input" required minlength="2" maxlength="120" placeholder="e.g. Meera Nair">
+                                </div>
+                                <div class="enquiry-field">
+                                    <label for="modal-enquiry-email">Email Address <span class="required-star" aria-hidden="true">*</span></label>
+                                    <input id="modal-enquiry-email" name="customer_email" type="email" class="enquiry-input" required maxlength="254" placeholder="you@example.com">
+                                </div>
+                                <div class="enquiry-field">
+                                    <label for="modal-enquiry-phone">Phone <span class="optional-hint">(Optional)</span></label>
+                                    <input id="modal-enquiry-phone" name="customer_phone" type="tel" class="enquiry-input" maxlength="40" placeholder="+91 98765 43210">
+                                </div>
+                                <div class="enquiry-field">
+                                    <label for="modal-enquiry-date">Event Date <span class="optional-hint">(Optional)</span></label>
+                                    <input id="modal-enquiry-date" name="event_date" type="date" class="enquiry-input">
+                                </div>
+                            </div>
+                            <div class="sr-only" aria-hidden="true">
+                                <label for="modal-enquiry-website">Website</label>
+                                <input id="modal-enquiry-website" name="website" type="text" tabindex="-1" autocomplete="off">
+                            </div>
+                            <div class="enquiry-field">
+                                <label for="modal-enquiry-brief">Event Requirements / Style Brief <span class="required-star" aria-hidden="true">*</span></label>
+                                <textarea id="modal-enquiry-brief" name="message" class="enquiry-brief-box" rows="6" required minlength="5" maxlength="2000"></textarea>
+                            </div>
+                            <div class="enquiry-feedback hidden" id="modal-enquiry-feedback" role="status" aria-live="polite" data-tone="info"></div>
+                            <div class="enquiry-drawer-actions">
+                                <button type="submit" class="btn-inline btn-inline-primary" id="modal-enquiry-submit-btn">Send Enquiry</button>
+                                <button type="button" class="btn-inline" id="copy-brief-btn">Copy Style Brief</button>
+                                <a href="/registration" class="btn-inline enquiry-portal-link">Vendor Onboarding Portal &rarr;</a>
+                            </div>
+                        </form>
                     </div>
 
                     <div class="modal-actions">

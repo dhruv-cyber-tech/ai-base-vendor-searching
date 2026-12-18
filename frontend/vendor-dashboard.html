@@ -245,6 +245,62 @@
 
                     <div id="portfolio-grid" class="portfolio-grid hidden"></div>
                 </section>
+
+                <section class="dashboard-card" id="enquiries-section" aria-labelledby="enquiries-section-title">
+                    <div class="section-header-row">
+                        <div>
+                            <h2 class="section-card-title" id="enquiries-section-title">Customer Enquiries</h2>
+                            <p class="section-card-subtitle">Review incoming couple and event planner enquiries and track your replies.</p>
+                        </div>
+                        <div class="enquiries-header-tools">
+                            <span class="portfolio-quota-pill" id="enquiries-total-badge" aria-live="polite">0 Enquiries</span>
+                            <button type="button" id="refresh-enquiries-btn" class="btn btn-ghost portfolio-refresh-btn">Refresh Inbox</button>
+                        </div>
+                    </div>
+
+                    <div class="enquiry-filter-bar" id="enquiries-filter-bar" role="tablist" aria-label="Filter enquiries by status">
+                        <button type="button" class="enquiry-filter-btn is-active" id="enquiry-filter-all" data-enquiry-filter="all" role="tab" aria-selected="true">
+                            <span>All</span>
+                            <span class="enquiry-filter-count" id="enquiry-count-all">0</span>
+                        </button>
+                        <button type="button" class="enquiry-filter-btn" id="enquiry-filter-new" data-enquiry-filter="new" role="tab" aria-selected="false">
+                            <span>New</span>
+                            <span class="enquiry-filter-count" id="enquiry-count-new">0</span>
+                        </button>
+                        <button type="button" class="enquiry-filter-btn" id="enquiry-filter-read" data-enquiry-filter="read" role="tab" aria-selected="false">
+                            <span>Read</span>
+                            <span class="enquiry-filter-count" id="enquiry-count-read">0</span>
+                        </button>
+                        <button type="button" class="enquiry-filter-btn" id="enquiry-filter-replied" data-enquiry-filter="replied" role="tab" aria-selected="false">
+                            <span>Replied</span>
+                            <span class="enquiry-filter-count" id="enquiry-count-replied">0</span>
+                        </button>
+                        <button type="button" class="enquiry-filter-btn" id="enquiry-filter-archived" data-enquiry-filter="archived" role="tab" aria-selected="false">
+                            <span>Archived</span>
+                            <span class="enquiry-filter-count" id="enquiry-count-archived">0</span>
+                        </button>
+                    </div>
+
+                    <div id="enquiries-feedback" class="feedback-banner hidden" role="status" aria-live="polite" data-tone="info"></div>
+
+                    <div id="enquiries-loading" class="portfolio-loading hidden" aria-live="polite">
+                        <div class="loading-spinner" aria-hidden="true"></div>
+                        <p>Loading your customer enquiries...</p>
+                    </div>
+
+                    <div id="enquiries-empty-state" class="portfolio-empty-state hidden">
+                        <h3 id="enquiries-empty-title">No Customer Enquiries Yet</h3>
+                        <p id="enquiries-empty-desc">
+                            When customers send enquiries from your Occasia showcase, their contact information and event requirements will appear here.
+                        </p>
+                    </div>
+
+                    <div id="enquiries-list" class="enquiries-list hidden"></div>
+
+                    <div id="enquiries-pagination" class="enquiries-pagination hidden">
+                        <button type="button" id="enquiries-load-more-btn" class="btn btn-secondary">Load More Enquiries</button>
+                    </div>
+                </section>
             </div>
         </div>
     </main>

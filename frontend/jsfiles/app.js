@@ -356,6 +356,104 @@
         }
     }
 
+    const ENQUIRY_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+    function normalizeOptionalUuid(value) {
+        const clean = value != null ? String(value).trim() : "";
+        return ENQUIRY_UUID_RE.test(clean) ? clean.toLowerCase() : null;
+    }
+
+    function validateEnquiryFormValues({
+        vendorId,
+        portfolioImageId = null,
+        customerName = "",
+        customerEmail = "",
+        customerPhone = "",
+        eventDate = "",
+        message = "",
+        website = "",
+    } = {}) {
+        const cleanVendorId = vendorId != null ? String(vendorId).trim() : "";
+        if (!cleanVendorId) {
+            return { error: "Selected vendor is unavailable for online enquiries." };
+        }
+
+        const cleanName = String(customerName || "").replace(/\s+/g, " ").trim();
+        if (cleanName.length < 2 || cleanName.length > 120) {
+            return { error: "Please enter your name (2 to 120 characters)." };
+        }
+
+        const cleanEmail = String(customerEmail || "").trim().toLowerCase();
+        const atIndex = cleanEmail.indexOf("@");
+        const domainPart = atIndex >= 0 ? cleanEmail.slice(atIndex + 1) : "";
+        if (
+            !cleanEmail ||
+            cleanEmail.length > 254 ||
+            /\s/.test(cleanEmail) ||
+            atIndex <= 0 ||
+            cleanEmail.indexOf("@", atIndex + 1) !== -1 ||
+            !domainPart.includes(".") ||
+            domainPart.startsWith(".") ||
+            domainPart.endsWith(".")
+        ) {
+            return { error: "Please enter a valid email address." };
+        }
+
+        const rawPhone = String(customerPhone || "").trim();
+        let cleanPhone = null;
+        if (rawPhone) {
+            const digits = rawPhone.replace(/\D/g, "");
+            if (rawPhone.length > 40 || !/^[0-9+\-().\s]{5,40}$/.test(rawPhone) || digits.length < 5) {
+                return { error: "Please enter a valid phone number or leave it blank." };
+            }
+            cleanPhone = rawPhone;
+        }
+
+        const rawDate = String(eventDate || "").trim();
+        let cleanDate = null;
+        if (rawDate) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+                return { error: "Event date must use YYYY-MM-DD format." };
+            }
+            const [yStr, mStr, dStr] = rawDate.split("-");
+            const year = Number(yStr);
+            const month = Number(mStr);
+            const day = Number(dStr);
+            const parsed = new Date(Date.UTC(year, month - 1, day));
+            if (
+                year < 2000 ||
+                year > 2100 ||
+                parsed.getUTCFullYear() !== year ||
+                parsed.getUTCMonth() + 1 !== month ||
+                parsed.getUTCDate() !== day
+            ) {
+                return { error: "Please choose a valid event date (2000–2100)." };
+            }
+            cleanDate = rawDate;
+        }
+
+        const cleanMessage = String(message || "").trim();
+        if (cleanMessage.length < 5 || cleanMessage.length > 2000) {
+            return { error: "Please enter your event requirements (5 to 2000 characters)." };
+        }
+
+        const payload = {
+            vendor_id: cleanVendorId,
+            portfolio_image_id: normalizeOptionalUuid(portfolioImageId),
+            customer_name: cleanName,
+            customer_email: cleanEmail,
+            customer_phone: cleanPhone,
+            event_date: cleanDate,
+            message: cleanMessage,
+        };
+        const cleanHoneypot = String(website || "").trim();
+        if (cleanHoneypot) {
+            payload.website = cleanHoneypot;
+        }
+
+        return { payload };
+    }
+
     function prepareBriefLines({ vendorName, categoryName, locationName, styleTitle, styleNotes }) {
         const lines = [
             "Occasia Event Style Brief",
@@ -462,12 +560,15 @@
         hasActiveSearch: false,
         lastQueryMode: null,
         activeModalItem: null,
+        activeModalImageId: null,
         activeModalImageUrl: null,
         activeModalFilename: null,
         modalImageRequestId: 0,
         activeVendorView: null,
         lightboxIndex: 0,
         lightboxImageRequestId: 0,
+        isSubmittingModalEnquiry: false,
+        isSubmittingVendorEnquiry: false,
     };
 
     // DOM references
@@ -536,7 +637,15 @@
     const modalEnquiryBtn = doc.getElementById("modal-enquiry-btn");
     const modalEnquiryDrawer = doc.getElementById("modal-enquiry-drawer");
     const modalEnquiryNote = doc.getElementById("modal-enquiry-note");
+    const modalEnquiryForm = doc.getElementById("modal-enquiry-form");
+    const modalEnquiryName = doc.getElementById("modal-enquiry-name");
+    const modalEnquiryEmail = doc.getElementById("modal-enquiry-email");
+    const modalEnquiryPhone = doc.getElementById("modal-enquiry-phone");
+    const modalEnquiryDate = doc.getElementById("modal-enquiry-date");
+    const modalEnquiryWebsite = doc.getElementById("modal-enquiry-website");
     const modalEnquiryBrief = doc.getElementById("modal-enquiry-brief");
+    const modalEnquiryFeedback = doc.getElementById("modal-enquiry-feedback");
+    const modalEnquirySubmitBtn = doc.getElementById("modal-enquiry-submit-btn");
     const copyBriefBtn = doc.getElementById("copy-brief-btn");
 
     const homepageView = doc.getElementById("homepage-view");
@@ -551,7 +660,15 @@
     const vendorViewEnquiryBtn = doc.getElementById("vendor-view-enquiry-btn");
     const vendorViewEnquiryDrawer = doc.getElementById("vendor-view-enquiry-drawer");
     const vendorViewEnquiryNote = doc.getElementById("vendor-view-enquiry-note");
+    const vendorViewEnquiryForm = doc.getElementById("vendor-view-enquiry-form");
+    const vendorViewEnquiryName = doc.getElementById("vendor-view-enquiry-name");
+    const vendorViewEnquiryEmail = doc.getElementById("vendor-view-enquiry-email");
+    const vendorViewEnquiryPhone = doc.getElementById("vendor-view-enquiry-phone");
+    const vendorViewEnquiryDate = doc.getElementById("vendor-view-enquiry-date");
+    const vendorViewEnquiryWebsite = doc.getElementById("vendor-view-enquiry-website");
     const vendorViewEnquiryBrief = doc.getElementById("vendor-view-enquiry-brief");
+    const vendorViewEnquiryFeedback = doc.getElementById("vendor-view-enquiry-feedback");
+    const vendorViewSubmitBtn = doc.getElementById("vendor-view-submit-btn");
     const vendorViewCopyBtn = doc.getElementById("vendor-view-copy-btn");
     const vendorViewGrid = doc.getElementById("vendor-view-grid");
     const vendorViewEmpty = doc.getElementById("vendor-view-empty");
@@ -567,6 +684,7 @@
     const lightboxCounter = doc.getElementById("lightbox-counter");
     const lightboxTitle = doc.getElementById("lightbox-title");
     const lightboxSimilarBtn = doc.getElementById("lightbox-similar-btn");
+    const lightboxEnquireBtn = doc.getElementById("lightbox-enquire-btn");
 
     // ── Utilities ───────────────────────────────────────────────────────────
 
@@ -813,6 +931,7 @@
                     {
                         ...group.representativeItem,
                         ...pItem,
+                        id: normalizeOptionalUuid(pItem.id),
                         vendor_id: group.vendorId || group.representativeItem.vendor_id,
                         vendor_name: group.vendorName,
                         category: group.category,
@@ -1208,11 +1327,14 @@
         imgEl.alt = "";
     }
 
-    function setModalMainImage(imageUrl, captionTitle, filename) {
+    function setModalMainImage(imageUrl, captionTitle, filename, portfolioImageId = undefined) {
         const cleanUrl = typeof imageUrl === "string" ? imageUrl.trim() : "";
         const safeFilename = filename || "portfolio-reference.jpg";
         state.activeModalImageUrl = cleanUrl || null;
         state.activeModalFilename = safeFilename;
+        if (portfolioImageId !== undefined) {
+            state.activeModalImageId = normalizeOptionalUuid(portfolioImageId);
+        }
         const reqId = (state.modalImageRequestId || 0) + 1;
         state.modalImageRequestId = reqId;
 
@@ -1247,7 +1369,7 @@
         const locationName = item.location || "India";
 
         const resolvedImageUrl = buildBackendUrl(item.image_url, win);
-        setModalMainImage(resolvedImageUrl, itemTitle, item.filename);
+        setModalMainImage(resolvedImageUrl, itemTitle, item.filename, item.id);
 
         modalBadge.textContent = isSearchResult && item.rank
             ? `Matched Look · Rank #${item.rank}`
@@ -1296,7 +1418,8 @@
                     setModalMainImage(
                         resolvedGalleryUrl,
                         gItem.portfolio_title || itemTitle,
-                        gItem.filename || item.filename
+                        gItem.filename || item.filename,
+                        gItem.id
                     );
                 });
                 modalGalleryStrip.appendChild(thumbBtn);
@@ -1305,13 +1428,13 @@
             modalGalleryStrip.classList.add("hidden");
         }
 
-        // Prepare customer-facing Event Style Brief drawer (collapsed initially)
+        // Prepare customer-facing Event Enquiry & Style Brief drawer (collapsed initially)
         modalEnquiryDrawer.classList.add("hidden");
         modalEnquiryBtn.classList.remove("is-active");
         modalEnquiryBtn.setAttribute("aria-expanded", "false");
         copyBriefBtn.textContent = "Copy Style Brief";
         modalEnquiryNote.textContent =
-            "Copy your event style brief below when reaching out about this vendor's work.";
+            "Send an enquiry directly to this vendor, or copy your event style brief below.";
 
         const briefLines = prepareBriefLines({
             vendorName,
@@ -1320,8 +1443,17 @@
             styleTitle: itemTitle,
             styleNotes: item.style_summary || "",
         });
-        modalEnquiryBrief.value = briefLines.join("\n");
-        modalEnquiryBrief.rows = Math.max(5, briefLines.length + 1);
+        resetEnquiryFormUi({
+            nameInput: modalEnquiryName,
+            emailInput: modalEnquiryEmail,
+            phoneInput: modalEnquiryPhone,
+            dateInput: modalEnquiryDate,
+            websiteInput: modalEnquiryWebsite,
+            briefInput: modalEnquiryBrief,
+            feedbackEl: modalEnquiryFeedback,
+            submitBtn: modalEnquirySubmitBtn,
+            defaultBrief: briefLines.join("\n"),
+        });
 
         detailModal.classList.remove("hidden");
         if (doc.body && doc.body.style) doc.body.style.overflow = "hidden";
@@ -1339,6 +1471,7 @@
             modalEnquiryBtn.setAttribute("aria-expanded", "false");
         }
         state.activeModalItem = null;
+        state.activeModalImageId = null;
         state.activeModalImageUrl = null;
         state.activeModalFilename = null;
     }
@@ -1445,6 +1578,7 @@
             category: categoryName,
             location: locationName,
             styleSummary,
+            selectedImageId: null,
             gallery,
         };
 
@@ -1475,7 +1609,7 @@
         if (vendorViewCopyBtn) vendorViewCopyBtn.textContent = "Copy Style Brief";
         if (vendorViewEnquiryNote) {
             vendorViewEnquiryNote.textContent =
-                "Copy your event style brief below when reaching out about this vendor's complete portfolio.";
+                "Send an enquiry directly to this vendor, or copy your event style brief below.";
         }
         if (vendorViewEnquiryBrief) {
             const lines = prepareBriefLines({
@@ -1485,8 +1619,17 @@
                 styleTitle: `Complete Vendor Portfolio (${gallery.length} image${gallery.length === 1 ? "" : "s"})`,
                 styleNotes: styleSummary,
             });
-            vendorViewEnquiryBrief.value = lines.join("\n");
-            vendorViewEnquiryBrief.rows = Math.max(5, lines.length + 1);
+            resetEnquiryFormUi({
+                nameInput: vendorViewEnquiryName,
+                emailInput: vendorViewEnquiryEmail,
+                phoneInput: vendorViewEnquiryPhone,
+                dateInput: vendorViewEnquiryDate,
+                websiteInput: vendorViewEnquiryWebsite,
+                briefInput: vendorViewEnquiryBrief,
+                feedbackEl: vendorViewEnquiryFeedback,
+                submitBtn: vendorViewSubmitBtn,
+                defaultBrief: lines.join("\n"),
+            });
         }
 
         if (vendorViewGrid) vendorViewGrid.innerHTML = "";
@@ -1572,6 +1715,162 @@
         if (homepageView) homepageView.classList.remove("hidden");
         if (updateHash) {
             updateVendorUrlHash("");
+        }
+    }
+
+    function setEnquiryFeedback(feedbackEl, message, tone = "info") {
+        if (!feedbackEl) return;
+        if (!message) {
+            feedbackEl.textContent = "";
+            feedbackEl.setAttribute("data-tone", "info");
+            feedbackEl.classList.add("hidden");
+            return;
+        }
+        feedbackEl.textContent = message;
+        feedbackEl.setAttribute("data-tone", tone);
+        feedbackEl.classList.remove("hidden");
+    }
+
+    function resetEnquiryFormUi({
+        nameInput,
+        emailInput,
+        phoneInput,
+        dateInput,
+        websiteInput,
+        briefInput,
+        feedbackEl,
+        submitBtn,
+        defaultBrief = "",
+        preserveFeedback = false,
+    }) {
+        if (nameInput) nameInput.value = "";
+        if (emailInput) emailInput.value = "";
+        if (phoneInput) phoneInput.value = "";
+        if (dateInput) dateInput.value = "";
+        if (websiteInput) websiteInput.value = "";
+        if (briefInput) {
+            briefInput.value = defaultBrief;
+            const lineCount = defaultBrief ? defaultBrief.split("\n").length : 4;
+            briefInput.rows = Math.max(5, lineCount + 1);
+        }
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Send Enquiry";
+        }
+        if (!preserveFeedback) {
+            setEnquiryFeedback(feedbackEl, "");
+        }
+    }
+
+    async function handleCustomerEnquirySubmit({
+        event,
+        nameInput,
+        emailInput,
+        phoneInput,
+        dateInput,
+        websiteInput,
+        briefInput,
+        feedbackEl,
+        submitBtn,
+        getTarget,
+        submittingKey,
+    }) {
+        if (event && typeof event.preventDefault === "function") {
+            event.preventDefault();
+        }
+        if (state[submittingKey]) return;
+
+        setEnquiryFeedback(feedbackEl, "");
+        const target = typeof getTarget === "function" ? getTarget() : {};
+        const validation = validateEnquiryFormValues({
+            vendorId: target.vendorId,
+            portfolioImageId: target.portfolioImageId,
+            customerName: nameInput ? nameInput.value : "",
+            customerEmail: emailInput ? emailInput.value : "",
+            customerPhone: phoneInput ? phoneInput.value : "",
+            eventDate: dateInput ? dateInput.value : "",
+            message: briefInput ? briefInput.value : "",
+            website: websiteInput ? websiteInput.value : "",
+        });
+
+        if (validation.error) {
+            setEnquiryFeedback(feedbackEl, validation.error, "error");
+            return;
+        }
+
+        state[submittingKey] = true;
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = "Sending...";
+        }
+
+        try {
+            const response = await fetchFn(buildBackendUrl("/api/enquiries", win), {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    ...API_REQUEST_HEADERS,
+                },
+                body: JSON.stringify(validation.payload),
+            });
+
+            let payload = null;
+            try {
+                payload = await response.json();
+            } catch {
+                payload = null;
+            }
+
+            if (response.status === 429) {
+                setEnquiryFeedback(
+                    feedbackEl,
+                    (payload && payload.message) ||
+                        "Too many enquiry submissions right now. Please wait a few minutes before trying again.",
+                    "error"
+                );
+                return;
+            }
+
+            if (!response.ok || !payload || payload.status === "error") {
+                setEnquiryFeedback(
+                    feedbackEl,
+                    (payload && payload.message) ||
+                        "Could not submit your enquiry right now. Please verify your details and try again.",
+                    "error"
+                );
+                return;
+            }
+
+            const vendorLabel = target.vendorName || "this vendor";
+            resetEnquiryFormUi({
+                nameInput,
+                emailInput,
+                phoneInput,
+                dateInput,
+                websiteInput,
+                briefInput,
+                feedbackEl,
+                submitBtn,
+                defaultBrief: target.defaultBrief || (briefInput ? briefInput.value : ""),
+                preserveFeedback: true,
+            });
+            setEnquiryFeedback(
+                feedbackEl,
+                `Enquiry sent to ${vendorLabel}. Occasia has logged your request cleanly.`,
+                "success"
+            );
+        } catch {
+            setEnquiryFeedback(
+                feedbackEl,
+                "Unable to reach the Occasia server right now. Please check your connection and try again.",
+                "error"
+            );
+        } finally {
+            state[submittingKey] = false;
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = "Send Enquiry";
+            }
         }
     }
 
@@ -1977,6 +2276,40 @@
 
     copyBriefBtn.addEventListener("click", () => copyBriefToClipboard(modalEnquiryBrief, copyBriefBtn));
 
+    if (modalEnquiryForm) {
+        modalEnquiryForm.addEventListener("submit", (event) =>
+            handleCustomerEnquirySubmit({
+                event,
+                nameInput: modalEnquiryName,
+                emailInput: modalEnquiryEmail,
+                phoneInput: modalEnquiryPhone,
+                dateInput: modalEnquiryDate,
+                websiteInput: modalEnquiryWebsite,
+                briefInput: modalEnquiryBrief,
+                feedbackEl: modalEnquiryFeedback,
+                submitBtn: modalEnquirySubmitBtn,
+                submittingKey: "isSubmittingModalEnquiry",
+                getTarget: () => {
+                    const item = state.activeModalItem || {};
+                    const vName = item.vendor_name || "Onboarded Vendor";
+                    const iTitle = item.portfolio_title || item.display_title || vName;
+                    return {
+                        vendorId: item.vendor_id,
+                        portfolioImageId: state.activeModalImageId,
+                        vendorName: vName,
+                        defaultBrief: prepareBriefLines({
+                            vendorName: vName,
+                            categoryName: item.category || "Event Portfolio",
+                            locationName: item.location || "India",
+                            styleTitle: iTitle,
+                            styleNotes: item.style_summary || "",
+                        }).join("\n"),
+                    };
+                },
+            })
+        );
+    }
+
     modalSimilarBtn.addEventListener("click", () =>
         triggerFindSimilarFromUrl(
             state.activeModalImageUrl,
@@ -2001,6 +2334,38 @@
     if (vendorViewCopyBtn && vendorViewEnquiryBrief) {
         vendorViewCopyBtn.addEventListener("click", () =>
             copyBriefToClipboard(vendorViewEnquiryBrief, vendorViewCopyBtn)
+        );
+    }
+    if (vendorViewEnquiryForm) {
+        vendorViewEnquiryForm.addEventListener("submit", (event) =>
+            handleCustomerEnquirySubmit({
+                event,
+                nameInput: vendorViewEnquiryName,
+                emailInput: vendorViewEnquiryEmail,
+                phoneInput: vendorViewEnquiryPhone,
+                dateInput: vendorViewEnquiryDate,
+                websiteInput: vendorViewEnquiryWebsite,
+                briefInput: vendorViewEnquiryBrief,
+                feedbackEl: vendorViewEnquiryFeedback,
+                submitBtn: vendorViewSubmitBtn,
+                submittingKey: "isSubmittingVendorEnquiry",
+                getTarget: () => {
+                    const view = state.activeVendorView || {};
+                    const gallery = Array.isArray(view.gallery) ? view.gallery : [];
+                    return {
+                        vendorId: view.vendorId,
+                        portfolioImageId: view.selectedImageId || null,
+                        vendorName: view.vendorName || "Onboarded Vendor",
+                        defaultBrief: prepareBriefLines({
+                            vendorName: view.vendorName || "Onboarded Vendor",
+                            categoryName: view.category || "Event Portfolio",
+                            locationName: view.location || "India",
+                            styleTitle: `Complete Vendor Portfolio (${gallery.length} image${gallery.length === 1 ? "" : "s"})`,
+                            styleNotes: view.styleSummary || "",
+                        }).join("\n"),
+                    };
+                },
+            })
         );
     }
 
@@ -2037,6 +2402,37 @@
                 entry.filename || "portfolio-reference.jpg",
                 closePortfolioLightbox
             );
+        });
+    }
+    if (lightboxEnquireBtn) {
+        lightboxEnquireBtn.addEventListener("click", () => {
+            const view = state.activeVendorView;
+            const entry = view && view.gallery ? view.gallery[state.lightboxIndex || 0] : null;
+            if (!view || !entry) return;
+            view.selectedImageId = normalizeOptionalUuid(entry.id);
+            const photoTitle = entry.portfolio_title || `${view.vendorName} Look`;
+            if (vendorViewEnquiryNote) {
+                vendorViewEnquiryNote.textContent =
+                    `Enquiring about "${photoTitle}". Send your details below or copy the style brief.`;
+            }
+            if (vendorViewEnquiryBrief) {
+                const lines = prepareBriefLines({
+                    vendorName: view.vendorName,
+                    categoryName: view.category,
+                    locationName: view.location,
+                    styleTitle: photoTitle,
+                    styleNotes: view.styleSummary || "",
+                });
+                vendorViewEnquiryBrief.value = lines.join("\n");
+                vendorViewEnquiryBrief.rows = Math.max(5, lines.length + 1);
+            }
+            setEnquiryFeedback(vendorViewEnquiryFeedback, "");
+            closePortfolioLightbox();
+            if (vendorViewEnquiryDrawer) vendorViewEnquiryDrawer.classList.remove("hidden");
+            if (vendorViewEnquiryBtn) {
+                vendorViewEnquiryBtn.classList.add("is-active");
+                vendorViewEnquiryBtn.setAttribute("aria-expanded", "true");
+            }
         });
     }
 
@@ -2099,6 +2495,8 @@
             drawOrientedImageOnCanvas,
             prepareSearchImageBlob,
             selectVendorPreviewGroups,
+            normalizeOptionalUuid,
+            validateEnquiryFormValues,
             initOccasiaApp,
         };
     }

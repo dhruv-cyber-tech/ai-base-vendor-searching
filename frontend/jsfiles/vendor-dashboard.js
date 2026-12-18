@@ -4,6 +4,15 @@
     const CSRF_COOKIE_NAME = "occasia_csrf_token";
     const MAX_PORTFOLIO_FILE_BYTES = 4 * 1024 * 1024; // 4 MB limit
     const DEFAULT_MAX_PORTFOLIO_IMAGES = 15;
+    const DEFAULT_ENQUIRY_FETCH_LIMIT = 100;
+    const ENQUIRY_STATUSES = ["new", "read", "replied", "archived"];
+    const ENQUIRY_STATUS_LABELS = {
+        new: "New",
+        read: "Read",
+        replied: "Replied",
+        archived: "Archived",
+    };
+    const ENQUIRY_FILTER_OPTIONS = ["all", ...ENQUIRY_STATUSES];
     const ALLOWED_IMAGE_MIME_TYPES = new Set([
         "image/jpeg",
         "image/jpg",
@@ -200,6 +209,93 @@
         };
     }
 
+    function normalizeEnquiryStatus(status) {
+        const clean = String(status || "").trim().toLowerCase();
+        return ENQUIRY_STATUSES.includes(clean) ? clean : null;
+    }
+
+    function computeEnquiryStatusCounts(enquiries) {
+        const counts = {
+            all: 0,
+            new: 0,
+            read: 0,
+            replied: 0,
+            archived: 0,
+        };
+        if (!Array.isArray(enquiries)) return counts;
+        for (const item of enquiries) {
+            if (!item || typeof item !== "object") continue;
+            counts.all += 1;
+            const normalized = normalizeEnquiryStatus(item.status) || "new";
+            counts[normalized] += 1;
+        }
+        return counts;
+    }
+
+    function filterEnquiriesByStatus(enquiries, statusFilter = "all") {
+        if (!Array.isArray(enquiries)) return [];
+        const cleanFilter = String(statusFilter || "all").trim().toLowerCase();
+        if (cleanFilter === "all" || !ENQUIRY_STATUSES.includes(cleanFilter)) {
+            return enquiries.slice();
+        }
+        return enquiries.filter(
+            (item) => item && (normalizeEnquiryStatus(item.status) || "new") === cleanFilter
+        );
+    }
+
+    function formatEnquiryDate(rawValue, { dateOnly = false } = {}) {
+        const text = String(rawValue || "").trim();
+        if (!text) return "";
+        if (dateOnly && /^\d{4}-\d{2}-\d{2}$/.test(text)) {
+            const parts = text.split("-").map((n) => Number(n));
+            const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+            if (!Number.isNaN(dt.getTime())) {
+                return dt.toLocaleDateString("en-IN", {
+                    year: "numeric",
+                    month: "short",
+                    day: "numeric",
+                    timeZone: "UTC",
+                });
+            }
+        }
+        const parsed = new Date(text);
+        if (Number.isNaN(parsed.getTime())) {
+            return text;
+        }
+        if (dateOnly) {
+            return parsed.toLocaleDateString("en-IN", {
+                year: "numeric",
+                month: "short",
+                day: "numeric",
+            });
+        }
+        return parsed.toLocaleString("en-IN", {
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+        });
+    }
+
+    function isSafeEmailAddress(email) {
+        const text = String(email || "").trim();
+        if (!text || text.length > 254 || /\s/.test(text)) return false;
+        const parts = text.split("@");
+        return (
+            parts.length === 2 &&
+            Boolean(parts[0]) &&
+            parts[1].includes(".") &&
+            !parts[1].startsWith(".") &&
+            !parts[1].endsWith(".")
+        );
+    }
+
+    function isSafePhoneValue(phone) {
+        const text = String(phone || "").trim();
+        return Boolean(text && /^[0-9+\-().\s]{5,40}$/.test(text));
+    }
+
     function validateProfileUpdateValues(values) {
         const businessName = (values.business_name || "").trim();
         const ownerName = (values.owner_name || "").trim();
@@ -337,6 +433,12 @@
             editError: "",
             updatingId: null,
             nextQueueSeq: 1,
+            enquiries: [],
+            enquiryStatusFilter: "all",
+            enquiriesHasMore: false,
+            isLoadingEnquiries: false,
+            updatingEnquiryId: null,
+            pendingEnquiryTargetStatus: null,
         };
 
         function getEl(id) {
@@ -1122,6 +1224,7 @@
                     payload.approval_status || (state.vendor && state.vendor.approval_status)
                 );
                 renderPortfolioGallery();
+                renderEnquiriesList();
                 return { ok: true, items: state.portfolioItems, count: state.portfolioItems.length };
             } catch {
                 setVisible("portfolio-loading", false);
@@ -1440,6 +1543,12 @@
             state.editSummary = "";
             state.editError = "";
             state.updatingId = null;
+            state.enquiries = [];
+            state.enquiryStatusFilter = "all";
+            state.enquiriesHasMore = false;
+            state.isLoadingEnquiries = false;
+            state.updatingEnquiryId = null;
+            state.pendingEnquiryTargetStatus = null;
             clearUploadQueue();
             const msgEl = getEl("unauth-message");
             if (msgEl && message) msgEl.textContent = message;
@@ -1580,6 +1689,488 @@
             }
         }
 
+        function showEnquiriesFeedback(message, tone = "info") {
+            const banner = getEl("enquiries-feedback");
+            if (!banner) return;
+            banner.textContent = message;
+            banner.setAttribute("data-tone", tone);
+            setVisible("enquiries-feedback", true);
+        }
+
+        function clearEnquiriesFeedback() {
+            const banner = getEl("enquiries-feedback");
+            if (!banner) return;
+            banner.textContent = "";
+            banner.setAttribute("data-tone", "info");
+            setVisible("enquiries-feedback", false);
+        }
+
+        function updateEnquiryCountsUi() {
+            const counts = computeEnquiryStatusCounts(state.enquiries);
+            const totalBadge = getEl("enquiries-total-badge");
+            if (totalBadge) {
+                const plusSuffix = state.enquiriesHasMore ? "+" : "";
+                const baseLabel = `${counts.all}${plusSuffix} ${
+                    counts.all === 1 ? "Enquiry" : "Enquiries"
+                }`;
+                totalBadge.textContent =
+                    counts.new > 0 ? `${baseLabel} · ${counts.new} New` : baseLabel;
+            }
+
+            for (const key of ENQUIRY_FILTER_OPTIONS) {
+                const countEl = getEl(`enquiry-count-${key}`);
+                if (countEl) {
+                    countEl.textContent = String(counts[key] || 0);
+                }
+                const tabBtn = getEl(`enquiry-filter-${key}`);
+                if (tabBtn) {
+                    const isActive = state.enquiryStatusFilter === key;
+                    tabBtn.classList.toggle("is-active", isActive);
+                    tabBtn.setAttribute("aria-selected", isActive ? "true" : "false");
+                }
+            }
+        }
+
+        function buildPortfolioLookupById() {
+            const lookup = new Map();
+            for (const item of state.portfolioItems) {
+                if (item && item.id) {
+                    lookup.set(String(item.id), item);
+                }
+            }
+            return lookup;
+        }
+
+        function renderEnquiriesList() {
+            setVisible("enquiries-loading", false);
+            updateEnquiryCountsUi();
+
+            const listEl = getEl("enquiries-list");
+            const emptyTitleEl = getEl("enquiries-empty-title");
+            const emptyDescEl = getEl("enquiries-empty-desc");
+            const filtered = filterEnquiriesByStatus(
+                state.enquiries,
+                state.enquiryStatusFilter
+            );
+
+            setVisible("enquiries-pagination", Boolean(state.enquiriesHasMore));
+
+            if (!filtered.length) {
+                setVisible("enquiries-list", false);
+                setVisible("enquiries-empty-state", true);
+                if (emptyTitleEl && emptyDescEl) {
+                    if (!state.enquiries.length) {
+                        emptyTitleEl.textContent = "No Customer Enquiries Yet";
+                        emptyDescEl.textContent =
+                            "When customers send enquiries from your Occasia showcase, their contact information and event requirements will appear here.";
+                    } else {
+                        const activeLabel =
+                            ENQUIRY_STATUS_LABELS[state.enquiryStatusFilter] ||
+                            "Matching";
+                        emptyTitleEl.textContent = `No ${activeLabel} Enquiries`;
+                        emptyDescEl.textContent = `You do not currently have any enquiries marked "${activeLabel}". Switch filter tabs above to review other enquiries.`;
+                    }
+                }
+                if (listEl) listEl.innerHTML = "";
+                return;
+            }
+
+            setVisible("enquiries-empty-state", false);
+            setVisible("enquiries-list", true);
+            if (!listEl || !doc || typeof doc.createElement !== "function") return;
+            listEl.innerHTML = "";
+
+            const portfolioById = buildPortfolioLookupById();
+
+            for (const enquiry of filtered) {
+                const status = normalizeEnquiryStatus(enquiry.status) || "new";
+                const card = doc.createElement("article");
+                card.className = status === "new" ? "enquiry-card is-new" : "enquiry-card";
+                if (enquiry.id) {
+                    card.setAttribute("data-enquiry-id", String(enquiry.id));
+                }
+
+                // Header: Customer name + email + status pill + submitted timestamp
+                const topRow = doc.createElement("div");
+                topRow.className = "enquiry-card-top";
+
+                const customerBlock = doc.createElement("div");
+                customerBlock.className = "enquiry-customer-block";
+
+                const nameEl = doc.createElement("h3");
+                nameEl.className = "enquiry-customer-name";
+                nameEl.textContent = enquiry.customer_name || "Customer Enquiry";
+                customerBlock.appendChild(nameEl);
+
+                const contactLine = doc.createElement("div");
+                contactLine.className = "enquiry-contact-line";
+                const cleanEmail = String(enquiry.customer_email || "").trim();
+                if (cleanEmail) {
+                    if (isSafeEmailAddress(cleanEmail)) {
+                        const emailLink = doc.createElement("a");
+                        emailLink.className = "enquiry-contact-link";
+                        emailLink.href = `mailto:${cleanEmail}`;
+                        emailLink.textContent = cleanEmail;
+                        contactLine.appendChild(emailLink);
+                    } else {
+                        const emailSpan = doc.createElement("span");
+                        emailSpan.textContent = cleanEmail;
+                        contactLine.appendChild(emailSpan);
+                    }
+                }
+                if (contactLine.children.length > 0) {
+                    customerBlock.appendChild(contactLine);
+                }
+
+                const topMeta = doc.createElement("div");
+                topMeta.className = "enquiry-top-meta";
+
+                const statusPill = doc.createElement("span");
+                statusPill.className = `enquiry-status-pill status-${status}`;
+                statusPill.textContent = ENQUIRY_STATUS_LABELS[status] || "New";
+                topMeta.appendChild(statusPill);
+
+                const submittedText = formatEnquiryDate(enquiry.created_at);
+                if (submittedText) {
+                    const submittedEl = doc.createElement("span");
+                    submittedEl.className = "enquiry-submitted-date";
+                    submittedEl.textContent = `Submitted ${submittedText}`;
+                    topMeta.appendChild(submittedEl);
+                }
+
+                topRow.appendChild(customerBlock);
+                topRow.appendChild(topMeta);
+                card.appendChild(topRow);
+
+                // Optional metadata chips: phone & event date
+                const cleanPhone = String(enquiry.customer_phone || "").trim();
+                const cleanEventDate = String(enquiry.event_date || "").trim();
+                if (cleanPhone || cleanEventDate) {
+                    const chipsRow = doc.createElement("div");
+                    chipsRow.className = "enquiry-meta-chips";
+
+                    if (cleanPhone) {
+                        const phoneChip = doc.createElement("div");
+                        phoneChip.className = "enquiry-meta-chip";
+                        const phoneLabel = doc.createElement("span");
+                        phoneLabel.className = "enquiry-meta-label";
+                        phoneLabel.textContent = "Phone:";
+                        phoneChip.appendChild(phoneLabel);
+
+                        if (isSafePhoneValue(cleanPhone)) {
+                            const phoneLink = doc.createElement("a");
+                            phoneLink.className = "enquiry-contact-link";
+                            phoneLink.href = `tel:${cleanPhone.replace(/\s+/g, "")}`;
+                            phoneLink.textContent = cleanPhone;
+                            phoneChip.appendChild(phoneLink);
+                        } else {
+                            const phoneText = doc.createElement("span");
+                            phoneText.textContent = cleanPhone;
+                            phoneChip.appendChild(phoneText);
+                        }
+                        chipsRow.appendChild(phoneChip);
+                    }
+
+                    if (cleanEventDate) {
+                        const dateChip = doc.createElement("div");
+                        dateChip.className = "enquiry-meta-chip";
+                        const dateLabel = doc.createElement("span");
+                        dateLabel.className = "enquiry-meta-label";
+                        dateLabel.textContent = "Event Date:";
+                        const dateVal = doc.createElement("span");
+                        dateVal.textContent = formatEnquiryDate(cleanEventDate, {
+                            dateOnly: true,
+                        });
+                        dateChip.appendChild(dateLabel);
+                        dateChip.appendChild(dateVal);
+                        chipsRow.appendChild(dateChip);
+                    }
+
+                    card.appendChild(chipsRow);
+                }
+
+                // Customer message
+                const msgBox = doc.createElement("div");
+                msgBox.className = "enquiry-message-box";
+                const msgText = doc.createElement("p");
+                msgText.className = "enquiry-message-text";
+                msgText.textContent = enquiry.message || "";
+                msgBox.appendChild(msgText);
+                card.appendChild(msgBox);
+
+                // Referenced portfolio item (if provided)
+                const refId = String(enquiry.portfolio_image_id || "").trim();
+                if (refId) {
+                    const matchedPortfolio = portfolioById.get(refId) || null;
+                    if (matchedPortfolio) {
+                        const refBox = doc.createElement("div");
+                        refBox.className = "enquiry-portfolio-ref";
+
+                        const thumbSrc = safeImageUrl(matchedPortfolio.image_url, false);
+                        if (thumbSrc) {
+                            const thumb = doc.createElement("img");
+                            thumb.className = "enquiry-portfolio-thumb";
+                            thumb.src = thumbSrc;
+                            thumb.alt =
+                                matchedPortfolio.portfolio_title || "Referenced portfolio photo";
+                            thumb.loading = "lazy";
+                            refBox.appendChild(thumb);
+                        }
+
+                        const refText = doc.createElement("div");
+                        refText.className = "enquiry-portfolio-ref-text";
+                        const refLabel = doc.createElement("span");
+                        refLabel.className = "enquiry-portfolio-ref-label";
+                        refLabel.textContent = "Referenced Portfolio Photograph";
+                        const refTitle = doc.createElement("span");
+                        refTitle.className = "enquiry-portfolio-ref-title";
+                        refTitle.textContent =
+                            matchedPortfolio.portfolio_title || "Portfolio Photograph";
+                        refText.appendChild(refLabel);
+                        refText.appendChild(refTitle);
+                        refBox.appendChild(refText);
+
+                        const previewBtn = doc.createElement("button");
+                        previewBtn.type = "button";
+                        previewBtn.className = "btn btn-ghost enquiry-portfolio-preview-btn";
+                        previewBtn.textContent = "Preview";
+                        previewBtn.addEventListener("click", () => {
+                            openPreviewModal(matchedPortfolio);
+                        });
+                        refBox.appendChild(previewBtn);
+
+                        card.appendChild(refBox);
+                    } else {
+                        const unavailBox = doc.createElement("div");
+                        unavailBox.className = "enquiry-portfolio-ref is-unavailable";
+                        unavailBox.textContent =
+                            "Referenced portfolio photograph is no longer in your active gallery.";
+                        card.appendChild(unavailBox);
+                    }
+                }
+
+                // Status actions
+                const actionsRow = doc.createElement("div");
+                actionsRow.className = "enquiry-card-actions";
+
+                const actionLabel = doc.createElement("span");
+                actionLabel.className = "enquiry-status-controls-label";
+                actionLabel.textContent = "Mark Status:";
+                actionsRow.appendChild(actionLabel);
+
+                const btnGroup = doc.createElement("div");
+                btnGroup.className = "enquiry-status-buttons";
+                const isUpdatingThisCard = state.updatingEnquiryId === enquiry.id;
+
+                for (const targetStatus of ENQUIRY_STATUSES) {
+                    const isCurrent = status === targetStatus;
+                    const statusBtn = doc.createElement("button");
+                    statusBtn.type = "button";
+                    statusBtn.className = isCurrent
+                        ? "enquiry-status-action-btn is-current"
+                        : "enquiry-status-action-btn";
+                    statusBtn.setAttribute("data-enquiry-status-btn", targetStatus);
+                    statusBtn.setAttribute("aria-pressed", isCurrent ? "true" : "false");
+                    const isTargetPending =
+                        isUpdatingThisCard && state.pendingEnquiryTargetStatus === targetStatus;
+                    statusBtn.textContent = isTargetPending
+                        ? "Updating..."
+                        : ENQUIRY_STATUS_LABELS[targetStatus];
+                    statusBtn.disabled = isCurrent || isUpdatingThisCard;
+                    statusBtn.addEventListener("click", () => {
+                        updateEnquiryStatus(enquiry.id, targetStatus);
+                    });
+                    btnGroup.appendChild(statusBtn);
+                }
+
+                actionsRow.appendChild(btnGroup);
+                card.appendChild(actionsRow);
+                listEl.appendChild(card);
+            }
+        }
+
+        function setEnquiryFilter(filterStatus) {
+            const clean = String(filterStatus || "all").trim().toLowerCase();
+            if (!ENQUIRY_FILTER_OPTIONS.includes(clean)) return;
+            state.enquiryStatusFilter = clean;
+            renderEnquiriesList();
+        }
+
+        async function loadVendorEnquiries({ append = false } = {}) {
+            if (state.isLoadingEnquiries) {
+                return { ok: false, enquiries: state.enquiries };
+            }
+            state.isLoadingEnquiries = true;
+            if (!append) {
+                clearEnquiriesFeedback();
+            }
+
+            const refreshBtn = getEl("refresh-enquiries-btn");
+            if (refreshBtn) {
+                refreshBtn.disabled = true;
+                refreshBtn.textContent = "Refreshing...";
+            }
+            const loadMoreBtn = getEl("enquiries-load-more-btn");
+            if (loadMoreBtn) {
+                loadMoreBtn.disabled = true;
+                loadMoreBtn.textContent = append ? "Loading..." : "Load More Enquiries";
+            }
+
+            if (!append && !state.enquiries.length) {
+                setVisible("enquiries-loading", true);
+                setVisible("enquiries-empty-state", false);
+                setVisible("enquiries-list", false);
+                setVisible("enquiries-pagination", false);
+            }
+
+            const nextOffset = append ? state.enquiries.length : 0;
+            const requestPath = `/api/vendor/enquiries?status=all&limit=${DEFAULT_ENQUIRY_FETCH_LIMIT}&offset=${nextOffset}`;
+
+            try {
+                let { response, payload } = await requestApiJson(
+                    requestPath,
+                    { method: "GET" },
+                    getCallContext()
+                );
+                if (response.status === 401) {
+                    const refreshed = await attemptSessionRefresh();
+                    if (refreshed.ok) {
+                        ({ response, payload } = await requestApiJson(
+                            requestPath,
+                            { method: "GET" },
+                            getCallContext()
+                        ));
+                    } else {
+                        showUnauthenticated(
+                            "Your session expired. Please sign in again to view your customer enquiries."
+                        );
+                        return { ok: false, enquiries: [] };
+                    }
+                }
+                if (!response.ok || !payload || !Array.isArray(payload.enquiries)) {
+                    setVisible("enquiries-loading", false);
+                    showEnquiriesFeedback(
+                        (payload && payload.message) ||
+                            "Unable to load customer enquiries right now.",
+                        "error"
+                    );
+                    renderEnquiriesList();
+                    return { ok: false, enquiries: state.enquiries };
+                }
+
+                if (append) {
+                    const seenIds = new Set(
+                        state.enquiries.map((e) => (e && e.id ? String(e.id) : ""))
+                    );
+                    const merged = state.enquiries.slice();
+                    for (const row of payload.enquiries) {
+                        const rowId = row && row.id ? String(row.id) : "";
+                        if (!rowId || !seenIds.has(rowId)) {
+                            if (rowId) seenIds.add(rowId);
+                            merged.push(row);
+                        }
+                    }
+                    state.enquiries = merged;
+                } else {
+                    state.enquiries = payload.enquiries;
+                }
+
+                state.enquiriesHasMore = Boolean(payload.has_more);
+                renderEnquiriesList();
+                return {
+                    ok: true,
+                    enquiries: state.enquiries,
+                    count: state.enquiries.length,
+                    hasMore: state.enquiriesHasMore,
+                };
+            } catch {
+                setVisible("enquiries-loading", false);
+                showEnquiriesFeedback(
+                    "Unable to reach the server to load your customer enquiries.",
+                    "error"
+                );
+                renderEnquiriesList();
+                return { ok: false, enquiries: state.enquiries };
+            } finally {
+                state.isLoadingEnquiries = false;
+                if (refreshBtn) {
+                    refreshBtn.disabled = false;
+                    refreshBtn.textContent = "Refresh Inbox";
+                }
+                if (loadMoreBtn) {
+                    loadMoreBtn.disabled = false;
+                    loadMoreBtn.textContent = "Load More Enquiries";
+                }
+            }
+        }
+
+        async function updateEnquiryStatus(enquiryId, nextStatus) {
+            const cleanStatus = normalizeEnquiryStatus(nextStatus);
+            if (!enquiryId || !cleanStatus || state.updatingEnquiryId) {
+                return { ok: false };
+            }
+
+            const existing = state.enquiries.find((e) => e && e.id === enquiryId);
+            if (existing && normalizeEnquiryStatus(existing.status) === cleanStatus) {
+                return { ok: true, unchanged: true, enquiry: existing };
+            }
+
+            clearEnquiriesFeedback();
+            state.updatingEnquiryId = enquiryId;
+            state.pendingEnquiryTargetStatus = cleanStatus;
+            renderEnquiriesList();
+
+            try {
+                let { response, payload } = await requestApiJson(
+                    `/api/vendor/enquiries/${encodeURIComponent(enquiryId)}`,
+                    { method: "PATCH", body: { status: cleanStatus }, includeCsrf: true },
+                    getCallContext()
+                );
+                if (response.status === 401) {
+                    const refreshed = await attemptSessionRefresh();
+                    if (refreshed.ok) {
+                        ({ response, payload } = await requestApiJson(
+                            `/api/vendor/enquiries/${encodeURIComponent(enquiryId)}`,
+                            { method: "PATCH", body: { status: cleanStatus }, includeCsrf: true },
+                            getCallContext()
+                        ));
+                    } else {
+                        showUnauthenticated(
+                            "Your session expired. Please sign in again to update enquiry status."
+                        );
+                        return { ok: false };
+                    }
+                }
+                if (!response.ok || !payload || !payload.enquiry) {
+                    const errMsg =
+                        (payload && payload.message) ||
+                        "Unable to update enquiry status right now.";
+                    showEnquiriesFeedback(errMsg, "error");
+                    return { ok: false, error: errMsg };
+                }
+
+                const updated = payload.enquiry;
+                state.enquiries = state.enquiries.map((item) =>
+                    item && item.id === enquiryId ? updated : item
+                );
+                showEnquiriesFeedback(
+                    `Enquiry status updated to ${
+                        ENQUIRY_STATUS_LABELS[normalizeEnquiryStatus(updated.status) || cleanStatus]
+                    }.`,
+                    "success"
+                );
+                return { ok: true, enquiry: updated };
+            } catch {
+                const errMsg = "Unable to reach the server to update enquiry status.";
+                showEnquiriesFeedback(errMsg, "error");
+                return { ok: false, error: errMsg };
+            } finally {
+                state.updatingEnquiryId = null;
+                state.pendingEnquiryTargetStatus = null;
+                renderEnquiriesList();
+            }
+        }
+
         async function handleLogout() {
             if (state.isLoggingOut) return;
             state.isLoggingOut = true;
@@ -1690,6 +2281,29 @@
             const refreshPortfolioBtn = getEl("refresh-portfolio-btn");
             if (refreshPortfolioBtn) refreshPortfolioBtn.addEventListener("click", loadVendorPortfolio);
 
+            const refreshEnquiriesBtn = getEl("refresh-enquiries-btn");
+            if (refreshEnquiriesBtn) {
+                refreshEnquiriesBtn.addEventListener("click", () => {
+                    loadVendorEnquiries({ append: false });
+                });
+            }
+
+            const loadMoreEnquiriesBtn = getEl("enquiries-load-more-btn");
+            if (loadMoreEnquiriesBtn) {
+                loadMoreEnquiriesBtn.addEventListener("click", () => {
+                    loadVendorEnquiries({ append: true });
+                });
+            }
+
+            for (const filterKey of ENQUIRY_FILTER_OPTIONS) {
+                const tabBtn = getEl(`enquiry-filter-${filterKey}`);
+                if (tabBtn) {
+                    tabBtn.addEventListener("click", () => {
+                        setEnquiryFilter(filterKey);
+                    });
+                }
+            }
+
             const modalCloseBtn = getEl("preview-modal-close");
             const modalBackdrop = getEl("preview-modal-backdrop");
             if (modalCloseBtn) modalCloseBtn.addEventListener("click", closePreviewModal);
@@ -1720,6 +2334,10 @@
             startEditPortfolioItem,
             cancelEditPortfolioItem,
             savePortfolioItemEdit,
+            loadVendorEnquiries,
+            setEnquiryFilter,
+            updateEnquiryStatus,
+            renderEnquiriesList,
             openPreviewModal,
             closePreviewModal,
             bindEvents,
@@ -1732,7 +2350,10 @@
             controller.bindEvents();
             const session = await controller.loadVendorProfile();
             if (session && session.authenticated) {
-                await controller.loadVendorPortfolio();
+                await Promise.all([
+                    controller.loadVendorPortfolio(),
+                    controller.loadVendorEnquiries(),
+                ]);
             }
         });
     }
@@ -1742,6 +2363,9 @@
             CSRF_COOKIE_NAME,
             MAX_PORTFOLIO_FILE_BYTES,
             DEFAULT_MAX_PORTFOLIO_IMAGES,
+            DEFAULT_ENQUIRY_FETCH_LIMIT,
+            ENQUIRY_STATUSES,
+            ENQUIRY_STATUS_LABELS,
             CANONICAL_CATEGORY_SLUGS,
             getApiBaseUrl,
             buildBackendUrl,
@@ -1752,6 +2376,12 @@
             validatePortfolioQueueEntry,
             validatePortfolioEditValues,
             derivePortfolioTitle,
+            normalizeEnquiryStatus,
+            computeEnquiryStatusCounts,
+            filterEnquiriesByStatus,
+            formatEnquiryDate,
+            isSafeEmailAddress,
+            isSafePhoneValue,
             createDashboardController,
         };
     }
