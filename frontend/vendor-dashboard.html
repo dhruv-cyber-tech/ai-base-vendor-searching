@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Occasia — Vendor Dashboard</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/styles.css">
+    <link rel="stylesheet" href="/css/vendor-dashboard.css">
+</head>
+<body>
+    <header class="site-header">
+        <div class="container nav-inner">
+            <a href="/" class="brand-logo" aria-label="Occasia Discovery Home">
+                <svg class="brand-mark" width="32" height="32" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <rect x="2" y="2" width="32" height="32" rx="10" fill="#35213F"/>
+                    <path d="M18 8C13.5817 8 10 11.5817 10 16V25H26V16C26 11.5817 22.4183 8 18 8Z" stroke="#C6A36A" stroke-width="1.6"/>
+                    <circle cx="18" cy="17" r="3.2" fill="#D9A6A1"/>
+                </svg>
+                <span class="brand-wordmark">Occasia</span>
+            </a>
+
+            <div class="dashboard-header-actions">
+                <a href="/" class="nav-link">Back to Discovery</a>
+                <button type="button" id="dashboard-logout-btn" class="btn btn-secondary dashboard-signout-btn hidden">Sign Out</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="dashboard-main">
+        <div class="container">
+            <section id="dashboard-loading" class="dashboard-card dashboard-state-card" aria-live="polite">
+                <div class="loading-spinner" aria-hidden="true"></div>
+                <h1>Loading Vendor Dashboard</h1>
+                <p>Verifying your session and retrieving your business profile...</p>
+            </section>
+
+            <section id="dashboard-unauthenticated" class="dashboard-card dashboard-state-card hidden" aria-live="polite">
+                <span class="studio-eyebrow">Vendor Portal Access</span>
+                <h1>Sign In Required</h1>
+                <p id="unauth-message">
+                    Your vendor session is not active or has expired. Please sign in through the Occasia Vendor Portal to view and manage your profile.
+                </p>
+                <div class="dashboard-state-actions">
+                    <a href="/registration" class="btn btn-primary">Sign In / Join as Vendor</a>
+                    <a href="/" class="btn btn-secondary">Return to Occasia Discovery</a>
+                </div>
+            </section>
+
+            <div id="dashboard-content" class="hidden">
+                <section class="dashboard-card hero-profile-card">
+                    <div class="hero-profile-top">
+                        <div>
+                            <span class="studio-eyebrow">Occasia Vendor Dashboard</span>
+                            <h1 class="studio-title" id="view-business-name">—</h1>
+                            <p class="studio-subtitle" id="view-category-city">—</p>
+                        </div>
+                        <span class="approval-badge status-pending" id="view-approval-badge">Pending Approval</span>
+                    </div>
+
+                    <div class="approval-banner" id="view-approval-note">
+                        Your business profile is pending admin approval. You can update your studio details anytime; public search listing begins once approved.
+                    </div>
+
+                    <div class="incomplete-banner hidden" id="view-incomplete-banner">
+                        Some optional profile details are still empty. Complete them below to present a fuller studio profile for review.
+                    </div>
+                </section>
+
+                <section class="dashboard-card" id="profile-overview-card">
+                    <div class="section-header-row">
+                        <div>
+                            <h2 class="section-card-title">Business Profile Overview</h2>
+                            <p class="section-card-subtitle">Saved business details currently stored on your Occasia vendor account.</p>
+                        </div>
+                        <button type="button" id="toggle-edit-btn" class="btn btn-secondary">Edit Profile</button>
+                    </div>
+
+                    <div class="overview-grid">
+                        <div class="overview-item">
+                            <span class="overview-label">Business Name</span>
+                            <p class="overview-value" id="view-detail-business-name">—</p>
+                        </div>
+                        <div class="overview-item">
+                            <span class="overview-label">Owner Name</span>
+                            <p class="overview-value" id="view-detail-owner-name">—</p>
+                        </div>
+                        <div class="overview-item">
+                            <span class="overview-label">Category</span>
+                            <p class="overview-value" id="view-detail-category">—</p>
+                        </div>
+                        <div class="overview-item">
+                            <span class="overview-label">Service City</span>
+                            <p class="overview-value" id="view-detail-city">—</p>
+                        </div>
+                        <div class="overview-item">
+                            <span class="overview-label">Contact Email</span>
+                            <p class="overview-value" id="view-detail-email">—</p>
+                        </div>
+                        <div class="overview-item">
+                            <span class="overview-label">Contact Phone</span>
+                            <p class="overview-value" id="view-detail-phone">—</p>
+                        </div>
+                        <div class="overview-item">
+                            <span class="overview-label">Website or Instagram</span>
+                            <p class="overview-value" id="view-detail-website">—</p>
+                        </div>
+                        <div class="overview-item">
+                            <span class="overview-label">Approval Status</span>
+                            <p class="overview-value" id="view-detail-approval">—</p>
+                        </div>
+                        <div class="overview-item overview-item-full">
+                            <span class="overview-label">Business Bio</span>
+                            <p class="overview-value" id="view-detail-bio">—</p>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="dashboard-card" id="profile-edit-section">
+                    <div class="section-header-row">
+                        <div>
+                            <h2 class="section-card-title">Edit Business Profile</h2>
+                            <p class="section-card-subtitle">Update your editable studio information. Approval status remains managed by Occasia admins.</p>
+                        </div>
+                    </div>
+
+                    <form id="profile-edit-form" novalidate>
+                        <div class="profile-form-grid">
+                            <div class="form-field">
+                                <label for="edit-business-name">Business Name</label>
+                                <input id="edit-business-name" name="business_name" type="text" class="dashboard-input" minlength="2" maxlength="150" required placeholder="e.g. Royal Mandap Studios">
+                            </div>
+
+                            <div class="form-field">
+                                <label for="edit-owner-name">Owner Name <span class="optional-label">(Optional)</span></label>
+                                <input id="edit-owner-name" name="owner_name" type="text" class="dashboard-input" maxlength="120" placeholder="Founder or lead contact">
+                            </div>
+
+                            <div class="form-field">
+                                <label for="edit-category-slug">Primary Category</label>
+                                <select id="edit-category-slug" name="category_slug" class="dashboard-input" required>
+                                    <option value="wedding-decoration">Wedding Decoration</option>
+                                    <option value="photography">Photography</option>
+                                    <option value="bridal-makeup">Bridal Makeup</option>
+                                    <option value="venues-estates">Venues &amp; Estates</option>
+                                    <option value="catering">Catering</option>
+                                    <option value="live-entertainment">Live Entertainment</option>
+                                    <option value="event-decor">Event &amp; Party Decor</option>
+                                </select>
+                            </div>
+
+                            <div class="form-field">
+                                <label for="edit-city">Service City</label>
+                                <input id="edit-city" name="city" type="text" class="dashboard-input" maxlength="100" required placeholder="e.g. Udaipur">
+                            </div>
+
+                            <div class="form-field">
+                                <label for="edit-contact-email">Contact Email</label>
+                                <input id="edit-contact-email" name="contact_email" type="email" class="dashboard-input" maxlength="254" required placeholder="studio@example.com">
+                                <span class="field-hint">Public enquiry contact email (your login credentials stay separate).</span>
+                            </div>
+
+                            <div class="form-field">
+                                <label for="edit-contact-phone">Contact Phone <span class="optional-label">(Optional)</span></label>
+                                <input id="edit-contact-phone" name="contact_phone" type="tel" class="dashboard-input" maxlength="40" placeholder="+91 98765 43210">
+                            </div>
+
+                            <div class="form-field form-field-full">
+                                <label for="edit-website">Website or Instagram <span class="optional-label">(Optional)</span></label>
+                                <input id="edit-website" name="website_or_instagram" type="text" class="dashboard-input" maxlength="255" placeholder="https://instagram.com/yourstudio or @yourstudio">
+                            </div>
+
+                            <div class="form-field form-field-full">
+                                <label for="edit-bio">Business Bio <span class="optional-label">(Optional)</span></label>
+                                <textarea id="edit-bio" name="bio" class="dashboard-input" maxlength="1500" placeholder="Describe your wedding or event style, signature themes, and experience."></textarea>
+                            </div>
+                        </div>
+
+                        <div id="profile-feedback" class="feedback-banner hidden" role="status" aria-live="polite" data-tone="info"></div>
+
+                        <div class="form-actions-row">
+                            <button type="submit" id="save-profile-btn" class="btn btn-primary">Save Profile Changes</button>
+                            <button type="button" id="reset-profile-btn" class="btn btn-ghost">Reset Changes</button>
+                        </div>
+                    </form>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container footer-inner">
+            <div class="footer-brand">
+                <span class="brand-wordmark footer-wordmark">Occasia</span>
+                <p class="footer-tagline">Vendor Profile Management &middot; Occasia Partner Portal</p>
+            </div>
+            <div class="footer-links">
+                <a href="/">Occasia Discovery</a>
+                <a href="/registration">Vendor Portal</a>
+            </div>
+        </div>
+    </footer>
+
+    <script src="/jsfiles/config.js"></script>
+    <script src="/jsfiles/vendor-dashboard.js"></script>
+</body>
+</html>

@@ -307,6 +307,14 @@
             }
         }
 
+        function navigateToDashboard() {
+            if (globalObj && globalObj.location && typeof globalObj.location.assign === "function") {
+                globalObj.location.assign("/vendor-dashboard");
+                return true;
+            }
+            return false;
+        }
+
         function renderAuthView({ mode = "login" } = {}) {
             state.vendor = null;
             const authShell = getEl("auth-shell");
@@ -359,12 +367,14 @@
                 const { response, payload } = await fetchVendorMe();
                 if (response.ok && payload && payload.vendor) {
                     renderVendorDashboard(payload.vendor);
+                    navigateToDashboard();
                     return { authenticated: true, vendor: payload.vendor };
                 }
                 if (response.status === 401 && getCookieValue(CSRF_COOKIE_NAME, doc ? doc.cookie : "")) {
                     const refreshed = await refreshVendorSession();
                     if (refreshed.ok) {
                         renderVendorDashboard(refreshed.payload.vendor);
+                        navigateToDashboard();
                         return { authenticated: true, vendor: refreshed.payload.vendor, refreshed: true };
                     }
                 }
@@ -436,11 +446,13 @@
                 const meCheck = await fetchVendorMe();
                 if (meCheck.response.ok && meCheck.payload && meCheck.payload.vendor) {
                     renderVendorDashboard(meCheck.payload.vendor);
-                    setNotice(
-                        (payload && payload.message) ||
-                            "Registration successful. Your vendor profile is pending admin approval.",
-                        "success"
-                    );
+                    if (!navigateToDashboard()) {
+                        setNotice(
+                            (payload && payload.message) ||
+                                "Registration successful. Your vendor profile is pending admin approval.",
+                            "success"
+                        );
+                    }
                 } else {
                     setNotice(
                         "Account created, but your browser did not retain the session cookie. Please allow cookies and sign in.",
@@ -494,7 +506,9 @@
                 const meCheck = await fetchVendorMe();
                 if (meCheck.response.ok && meCheck.payload && meCheck.payload.vendor) {
                     renderVendorDashboard(meCheck.payload.vendor);
-                    setNotice("Signed in to your vendor portal.", "success");
+                    if (!navigateToDashboard()) {
+                        setNotice("Signed in to your vendor portal.", "success");
+                    }
                 } else {
                     setNotice(
                         "Sign-in succeeded, but the session cookie could not be verified. Please ensure cookies are enabled for this site.",
