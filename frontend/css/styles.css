@@ -393,6 +393,7 @@ textarea {
     position: absolute;
     left: 12px;
     bottom: 12px;
+    z-index: 3;
     padding: 5px 11px;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.92);
@@ -411,6 +412,77 @@ textarea {
     justify-content: center;
     padding: 24px 20px 54px;
     text-align: center;
+}
+
+.collage-card .collage-bg-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    z-index: 0;
+}
+
+.collage-card .collage-bg-main {
+    object-position: center 42%;
+}
+
+.collage-card .collage-bg-venues {
+    object-position: center 45%;
+}
+
+.collage-card .collage-bg-patisserie {
+    object-position: center 62%;
+}
+
+.collage-photo-scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+}
+
+.collage-photo-scrim.scrim-plum {
+    background: linear-gradient(
+        180deg,
+        rgba(36, 20, 44, 0.22) 0%,
+        rgba(36, 20, 44, 0.44) 50%,
+        rgba(26, 13, 34, 0.62) 100%
+    );
+}
+
+.collage-photo-scrim.scrim-soft {
+    background: linear-gradient(
+        180deg,
+        rgba(38, 22, 46, 0.42) 0%,
+        rgba(38, 22, 46, 0.56) 55%,
+        rgba(28, 15, 34, 0.74) 100%
+    );
+}
+
+.collage-card.has-collage-photo .collage-placeholder-inner {
+    position: relative;
+    z-index: 2;
+}
+
+.collage-card.has-collage-photo .collage-placeholder-mini {
+    color: var(--white);
+    text-shadow: 0 2px 10px rgba(24, 12, 30, 0.55);
+}
+
+.collage-card.has-collage-photo .collage-placeholder-title {
+    text-shadow: 0 2px 14px rgba(24, 12, 30, 0.55);
+}
+
+.collage-card.has-collage-photo .collage-placeholder-sub {
+    color: rgba(255, 255, 255, 0.9);
+    text-shadow: 0 1px 8px rgba(24, 12, 30, 0.5);
+}
+
+.collage-card.has-collage-photo .collage-emblem-sm {
+    color: var(--gold);
+    filter: drop-shadow(0 2px 6px rgba(24, 12, 30, 0.45));
 }
 
 .collage-placeholder-plum {
